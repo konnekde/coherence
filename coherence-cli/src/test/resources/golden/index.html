@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coherence shop-backend</title>
+<link rel="stylesheet" href="coherence.css">
+</head>
+<body>
+<header>
+<p class="credit">made by <a href="https://konnek.de">konnek.de</a> with love, published on <a href="https://konnek.tech">konnek.tech</a></p>
+</header>
+<h1>Coherence</h1>
+<ul>
+<li>repository: shop-backend</li>
+<li>commit: 4f2a9c1</li>
+<li>profile: coherence.json</li>
+<li>generated: 2026-12-17T00:00:00Z</li>
+<li>excluded: none</li>
+<li>skipped files: 0 (0.0%)</li>
+<li>unresolved references: 0.0%</li>
+</ul>
+<p>Score n/a   mode: worst</p>
+<h2>Uses the most classes</h2>
+<p>No class uses another project class</p>
+<h2>Used by the most classes</h2>
+<p>No class uses another project class</p>
+<section id="class-map">
+<h2>Class map</h2>
+<div class="class-map" id="class-map-viewer" tabindex="0" role="group" aria-label="Class map viewer: arrow keys pan, plus and minus zoom">
+<div class="class-map-controls">
+<button type="button" data-action="zoom-in" aria-label="Zoom in">+</button>
+<button type="button" data-action="zoom-out" aria-label="Zoom out">-</button>
+<button type="button" data-action="reset" aria-label="Reset the view">Reset</button>
+</div>
+<div class="class-map-viewport">
+<img src="graph.svg" alt="Class map: 2 classes, 0 interfaces, 1 packages, 0 usages">
+</div>
+</div>
+<script>
+(function () {
+  var viewer = document.getElementById('class-map-viewer');
+  var viewport = viewer.querySelector('.class-map-viewport');
+  var image = viewport.querySelector('img');
+  var view = {scale: 1, x: 0, y: 0};
+  var drag = null;
+  var ZOOM_STEP = 1.25;
+  var PAN_STEP = 60;
+  function draw() {
+    image.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')';
+  }
+  function zoom(factor, atX, atY) {
+    var next = Math.min(Math.max(view.scale * factor, 0.02), 50);
+    var ratio = next / view.scale;
+    view.x = atX - (atX - view.x) * ratio;
+    view.y = atY - (atY - view.y) * ratio;
+    view.scale = next;
+    draw();
+  }
+  function zoomAtCentre(factor) {
+    zoom(factor, viewport.clientWidth / 2, viewport.clientHeight / 2);
+  }
+  function reset() {
+    view.scale = viewport.clientWidth / image.naturalWidth;
+    view.x = 0;
+    view.y = 0;
+    draw();
+  }
+  function pan(dx, dy) {
+    view.x += dx;
+    view.y += dy;
+    draw();
+  }
+  var keys = {
+    ArrowLeft: function () { pan(PAN_STEP, 0); },
+    ArrowRight: function () { pan(-PAN_STEP, 0); },
+    ArrowUp: function () { pan(0, PAN_STEP); },
+    ArrowDown: function () { pan(0, -PAN_STEP); },
+    '+': function () { zoomAtCentre(ZOOM_STEP); },
+    '=': function () { zoomAtCentre(ZOOM_STEP); },
+    '-': function () { zoomAtCentre(1 / ZOOM_STEP); }
+  };
+  var actions = {
+    'zoom-in': function () { zoomAtCentre(ZOOM_STEP); },
+    'zoom-out': function () { zoomAtCentre(1 / ZOOM_STEP); },
+    'reset': reset
+  };
+  viewport.addEventListener('wheel', function (event) {
+    event.preventDefault();
+    var box = viewport.getBoundingClientRect();
+    zoom(event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP, event.clientX - box.left, event.clientY - box.top);
+  }, {passive: false});
+  viewport.addEventListener('pointerdown', function (event) {
+    drag = {x: event.clientX - view.x, y: event.clientY - view.y};
+    viewport.setPointerCapture(event.pointerId);
+  });
+  viewport.addEventListener('pointermove', function (event) {
+    if (drag) {
+      view.x = event.clientX - drag.x;
+      view.y = event.clientY - drag.y;
+      draw();
+    }
+  });
+  viewport.addEventListener('pointerup', function () { drag = null; });
+  viewport.addEventListener('pointercancel', function () { drag = null; });
+  viewer.addEventListener('click', function (event) {
+    var action = actions[event.target.getAttribute('data-action')];
+    if (action) {
+      action();
+    }
+  });
+  viewer.addEventListener('keydown', function (event) {
+    var key = keys[event.key];
+    if (key) {
+      event.preventDefault();
+      key();
+    }
+  });
+  image.addEventListener('load', reset);
+  if (image.complete) {
+    reset();
+  }
+}());
+</script>
+</section>
+<table>
+<tr><th><button type="button">Component</button></th><th><button type="button">Module</button></th><th><button type="button">Types</button></th><th><button type="button">Lines</button></th><th><button type="button">Mixed jobs</button></th><th><button type="button">Worst normalized entropy</button></th><th><button type="button">Suppr/kLOC</button></th><th><button type="button">Fan-out</button></th><th><button type="button">Reach</button></th><th><button type="button">Cross</button></th><th><button type="button">Score</button></th></tr>
+<tr><td>com.<wbr>acme.<wbr>shop.<wbr>modules.<wbr>orders</td><td>.</td><td data-sort="2">2</td><td data-sort="40">40</td><td data-sort="0">0</td><td data-sort="">n/a</td><td data-sort="0.00">0.00</td><td data-sort="0">0</td><td data-sort="0.00">0.00</td><td data-sort="">n/a</td><td data-sort="">n/a</td></tr>
+</table>
+<h2>Paradigm mix</h2>
+<p>How evenly the ways of doing one job are spread over the types of a layer, as normalized entropy from 0 to 1; higher means more mixed.</p>
+<ol>
+</ol>
+<h2>Suppressions</h2>
+<p>Suppressions per 1000 lines (higher means more exceptions to the codebase's own rules)</p>
+<ol>
+</ol>
+<h2>Reach (higher means a change there has to read more)</h2>
+<table>
+<tr><th><button type="button">Component</button></th><th><button type="button">Reach p90</button></th><th><button type="button">normalized</button></th><th><button type="button">Fan-out p90</button></th><th><button type="button">Unresolved</button></th></tr>
+<tr><td>com.<wbr>acme.<wbr>shop.<wbr>modules.<wbr>orders</td><td data-sort="0">0</td><td data-sort="0.00">0.00</td><td data-sort="0">0</td><td data-sort="">n/a</td></tr>
+</table>
+<h2>Cross-family reach (higher means more readers meet two ways of one job)</h2>
+<table>
+<tr><th><button type="button">Component</button></th><th><button type="button">Job</button></th><th><button type="button">Share</button></th><th><button type="button">Edge share</button></th></tr>
+</table>
+<h2>Maxima</h2>
+<table>
+<tr><th><button type="button">Measure</button></th><th><button type="button">Maximum</button></th></tr>
+<tr><td>normalized entropy</td><td>no maximum</td></tr>
+<tr><td>suppressions per 1000 lines</td><td>no maximum</td></tr>
+<tr><td>fan-out p90</td><td>no maximum</td></tr>
+<tr><td>fan-in p90</td><td>no maximum</td></tr>
+<tr><td>reach p90 normalized</td><td>no maximum</td></tr>
+<tr><td>cross-family reach</td><td>no maximum</td></tr>
+</table>
+<footer>
+<p class="credit">made by <a href="https://konnek.de">konnek.de</a> with love, published on <a href="https://konnek.tech">konnek.tech</a></p>
+</footer>
+<script id="sort-tables">
+(function () {
+  var NUMBER = 0;
+  var TEXT = 1;
+  var MISSING = 2;
+  function keyOf(cell) {
+    var written = cell.getAttribute('data-sort');
+    if (written === null) {
+      return {kind: TEXT, text: cell.textContent.trim().toLowerCase()};
+    }
+    return written === '' ? {kind: MISSING} : {kind: NUMBER, number: parseFloat(written)};
+  }
+  function compare(a, b, direction) {
+    if (a.kind === MISSING || b.kind === MISSING) {
+      return a.kind === b.kind ? 0 : (a.kind === MISSING ? 1 : -1);
+    }
+    if (a.kind !== b.kind) {
+      return (a.kind - b.kind) * direction;
+    }
+    return (a.kind === NUMBER ? a.number - b.number : a.text.localeCompare(b.text)) * direction;
+  }
+  function sortBy(table, header, direction) {
+    var rows = Array.prototype.filter.call(table.rows, function (row) { return !row.querySelector('th'); });
+    var keyed = rows.map(function (row) { return {row: row, key: keyOf(row.cells[header.cellIndex])}; });
+    keyed.sort(function (a, b) { return compare(a.key, b.key, direction); });
+    keyed.forEach(function (entry) { entry.row.parentNode.appendChild(entry.row); });
+    Array.prototype.forEach.call(table.querySelectorAll('th'), function (other) {
+      other.removeAttribute('aria-sort');
+    });
+    header.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('table'), function (table) {
+    Array.prototype.forEach.call(table.querySelectorAll('th button'), function (button) {
+      var header = button.parentNode;
+      button.addEventListener('click', function () {
+        sortBy(table, header, header.getAttribute('aria-sort') === 'ascending' ? -1 : 1);
+      });
+    });
+  });
+}());
+</script>
+</body>
+</html>

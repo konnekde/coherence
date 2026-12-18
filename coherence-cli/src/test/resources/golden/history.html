@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coherence history shop-backend</title>
+<link rel="stylesheet" href="coherence.css">
+</head>
+<body>
+<header>
+<p class="credit">made by <a href="https://konnek.de">konnek.de</a> with love, published on <a href="https://konnek.tech">konnek.tech</a></p>
+</header>
+<h1>Coherence history</h1>
+<ul>
+<li>repository: shop-backend</li>
+<li>profile hash: sha256:0000000000000000000000000000000000000000000000000000000000000000</li>
+</ul>
+<h2>Trend</h2>
+<table>
+<tr><th><button type="button">Score</button></th><th><button type="button">#2100</button></th><th><button type="button">#2625</button></th><th><button type="button">#3150</button></th><th><button type="button">#3675</button></th><th><button type="button">#4200</button></th></tr>
+<tr><td>Project (worst / mean)</td><td data-sort="1.62">1.62 / 0.71</td><td data-sort="1.50">1.50 / 0.70</td><td data-sort="">n/a</td><td data-sort="">n/a</td><td data-sort="1.25">1.25 / 0.50</td></tr>
+<tr><td>com.<wbr>acme.<wbr>shop.<wbr>modules.<wbr>orders</td><td data-sort="1.62">1.62</td><td data-sort="1.50">1.50</td><td data-sort="">n/a</td><td data-sort="">n/a</td><td data-sort="1.25">1.25</td></tr>
+</table>
+<h2>Migrations (patience 3)</h2>
+<ul>
+<li>com.acme.shop.modules.orders / database / jdbc   stalled since change #2100   30%  also at 2, 5</li>
+<li>com.acme.shop.modules.billing / json / jsonp   open   45%  also at 2, 5</li>
+</ul>
+<h2>Change spread (components a change touched; higher means wider)</h2>
+<table>
+<tr><th><button type="button">Changes</button></th><th><button type="button">Median</button></th><th><button type="button">p90</button></th><th><button type="button">Churn</button></th><th><button type="button">Outliers</button></th></tr>
+<tr><td data-sort="3301">3301-3400</td><td data-sort="1">1</td><td data-sort="3">3</td><td data-sort="4210">4,210</td><td data-sort="0">0</td></tr>
+<tr><td data-sort="3401">3401-3500</td><td data-sort="">n/a</td><td data-sort="">n/a</td><td data-sort="0">0</td><td data-sort="0">0</td></tr>
+<tr><td data-sort="3901">3901-3964</td><td data-sort="3">3</td><td data-sort="7">7</td><td data-sort="6880">6,880</td><td data-sort="1">1 (partial)</td></tr>
+</table>
+<h2>Skipped samples</h2>
+<ul>
+<li>change 3150: empty</li>
+<li>change 3675: failed: git failed: git ls-tree: fatal: bad object</li>
+<li>change 4200: not reliable</li>
+</ul>
+<footer>
+<p class="credit">made by <a href="https://konnek.de">konnek.de</a> with love, published on <a href="https://konnek.tech">konnek.tech</a></p>
+</footer>
+<script id="sort-tables">
+(function () {
+  var NUMBER = 0;
+  var TEXT = 1;
+  var MISSING = 2;
+  function keyOf(cell) {
+    var written = cell.getAttribute('data-sort');
+    if (written === null) {
+      return {kind: TEXT, text: cell.textContent.trim().toLowerCase()};
+    }
+    return written === '' ? {kind: MISSING} : {kind: NUMBER, number: parseFloat(written)};
+  }
+  function compare(a, b, direction) {
+    if (a.kind === MISSING || b.kind === MISSING) {
+      return a.kind === b.kind ? 0 : (a.kind === MISSING ? 1 : -1);
+    }
+    if (a.kind !== b.kind) {
+      return (a.kind - b.kind) * direction;
+    }
+    return (a.kind === NUMBER ? a.number - b.number : a.text.localeCompare(b.text)) * direction;
+  }
+  function sortBy(table, header, direction) {
+    var rows = Array.prototype.filter.call(table.rows, function (row) { return !row.querySelector('th'); });
+    var keyed = rows.map(function (row) { return {row: row, key: keyOf(row.cells[header.cellIndex])}; });
+    keyed.sort(function (a, b) { return compare(a.key, b.key, direction); });
+    keyed.forEach(function (entry) { entry.row.parentNode.appendChild(entry.row); });
+    Array.prototype.forEach.call(table.querySelectorAll('th'), function (other) {
+      other.removeAttribute('aria-sort');
+    });
+    header.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('table'), function (table) {
+    Array.prototype.forEach.call(table.querySelectorAll('th button'), function (button) {
+      var header = button.parentNode;
+      button.addEventListener('click', function () {
+        sortBy(table, header, header.getAttribute('aria-sort') === 'ascending' ? -1 : 1);
+      });
+    });
+  });
+}());
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+#
+# Pre-commit hook, each check runs only when files it covers are staged:
+#   wiki/               -> lints the plan files                     (bypass: SKIP=docs)
+#   pom.xml             -> maven-enforcer: no dynamic versions      (bypass: SKIP=pins)
+#   .github/workflows/  -> zizmor unpinned-uses + tool versions     (bypass: SKIP=pins)
+#   any change          -> gitleaks: no secret in the staged diff   (bypass: SKIP=secrets)
+# Activate once per clone: git config core.hooksPath .githooks
+#
+
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+cd "$ROOT_DIR"
+
+# zizmor (Python, installed once per machine with `pipx install zizmor==$ZIZMOR_VERSION`, config .github/zizmor.yml)
+# fails the commit when a staged workflow uses an action not pinned to a full commit SHA; only its unpinned-uses
+# audit is on. Pinned so every machine runs the same tool and rule set.
+ZIZMOR_VERSION=1.33.1
+
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRD)
+
+staged() {
+    printf '%s\n' "$STAGED_FILES" | grep -Eq "$1"
+}
+
+fail() {
+    echo ""
+    echo "[pre-commit] $1"
+    echo "[pre-commit] To bypass (not recommended): SKIP=$2 git commit ..."
+    exit 1
+}
+
+require_tool() {
+    command -v "$1" &>/dev/null || fail "$1 not found. Install: $2" pins
+}
+
+check_docs() {
+    if ! staged '^wiki/'; then
+        return
+    fi
+    if ! command -v python3 &>/dev/null; then
+        echo "[pre-commit] python3 not found, skipping docs lint."
+        return
+    fi
+    echo "[pre-commit] Checking wiki/plans plan files..."
+    python3 "$ROOT_DIR/scripts/check-wiki-docs.py" || fail "Wiki lint failed. Fix the reported problems before committing." docs
+}
+
+check_maven_pins() {
+    if ! staged '(^|/)pom\.xml$'; then
+        return
+    fi
+    require_tool mvn "https://maven.apache.org/install.html (Maven 3.9 or newer)"
+    echo "[pre-commit] Checking Maven versions are pinned (maven-enforcer-plugin)..."
+    mvn -B -q -ntp validate || fail "A pom.xml has a dynamic version or a plugin without a version." pins
+}
+
+check_workflow_pins() {
+    if ! staged '^\.github/workflows/'; then
+        return
+    fi
+    require_tool python3 "https://www.python.org/downloads/"
+    require_tool zizmor "pipx install zizmor==$ZIZMOR_VERSION (or pip install zizmor==$ZIZMOR_VERSION in a virtualenv)"
+    echo "[pre-commit] Checking GitHub Actions are pinned to a commit SHA (zizmor $ZIZMOR_VERSION)..."
+    zizmor --offline --no-progress .github/workflows/ || fail "A workflow uses an action that is not pinned to a full commit SHA." pins
+    echo "[pre-commit] Checking workflow tool versions are exact..."
+    python3 "$ROOT_DIR/scripts/check-pinned-versions.py" || fail "A workflow has a floating java-version, node-version or python-version." pins
+}
+
+check_secrets() {
+    if [[ -z "$STAGED_FILES" ]]; then
+        return
+    fi
+    command -v gitleaks &>/dev/null || fail "gitleaks not found. Install 8.30.1: https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1" secrets
+    echo "[pre-commit] Scanning the staged changes for secrets (gitleaks)..."
+    gitleaks git --pre-commit --staged --no-banner --redact || fail "gitleaks found a secret in the staged changes." secrets
+}
+
+if [[ "${SKIP:-}" == *"docs"* ]]; then
+    echo "[pre-commit] Skipping docs lint (SKIP=docs)."
+else
+    check_docs
+fi
+
+if [[ "${SKIP:-}" == *"pins"* ]]; then
+    echo "[pre-commit] Skipping pinned-version checks (SKIP=pins)."
+else
+    check_maven_pins
+    check_workflow_pins
+fi
+
+if [[ "${SKIP:-}" == *"secrets"* ]]; then
+    echo "[pre-commit] Skipping secret scan (SKIP=secrets)."
+else
+    check_secrets
+fi

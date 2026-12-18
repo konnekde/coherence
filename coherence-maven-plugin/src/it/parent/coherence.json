@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "scan": {"source_roots": ["src/main/java"], "exclude": [], "exclude_modules": []},
+  "components": {"rules": [{"prefix": "com.acme.shop.modules", "depth": 1}], "fold": ["internal"], "groups": {}},
+  "roles": {"db": ["db"]},
+  "families": {
+    "database": {
+      "jdbc": {
+        "matchers": [{"import_prefix": "java.sql"}],
+        "allowed_roles": ["db"],
+        "rationale": "the old way"
+      },
+      "datasource": {
+        "matchers": [{"import_prefix": "javax.sql"}],
+        "allowed_roles": ["db"],
+        "rationale": "the pooled way"
+      }
+    }
+  }
+}

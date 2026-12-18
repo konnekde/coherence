@@ -1,0 +1,23 @@
+# Build output (Maven, the invoker ITs, fast-crap, JaCoCo, the shaded jar)
+target/
+pom.xml.versionsBackup
+release.properties
+dependency-reduced-pom.xml
+.flattened-pom.xml
+
+# JVM crash and replay logs
+hs_err_pid*.log
+replay_pid*.log
+
+# Python bytecode from scripts/
+__pycache__/
+*.py[cod]
+
+# Local tool state (Maven repository, Claude Code metrics and agent memory)
+.local/
+.claude/metrics/
+**/.claude/agent-memory/
+
+# Private planning notes that stay on this machine
+/plans/
+wiki/open-topics/

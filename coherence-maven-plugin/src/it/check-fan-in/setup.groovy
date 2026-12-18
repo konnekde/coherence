@@ -1,0 +1,5 @@
+def fixture = evaluate(new File(basedir, '../parent/fixture.groovy'))
+fixture.fanInShop(basedir)
+fixture.profileWithMaxima(basedir, '{"normalized_entropy": "off", "suppressions_per_kloc": "off", "fan_out_p90": "off", "reach_p90_normalized": "off"}')
+fixture.commit(basedir)
+return true

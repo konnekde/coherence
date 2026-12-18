@@ -1,0 +1,61 @@
+{
+  "commit": "4f2a9c1000000000000000000000000000000000",
+  "components": [
+    {
+      "cross_family_reach": [ ],
+      "degree": {
+        "fan_in_p90": 0,
+        "fan_out_max": 0,
+        "fan_out_p90": 0,
+        "hub_candidates": [ ]
+      },
+      "group": null,
+      "module": ".",
+      "name": "com.acme.shop.modules.orders",
+      "paradigm_mix": [ ],
+      "reach": {
+        "p90": 0,
+        "p90_normalized": 0.0
+      },
+      "score": null,
+      "size": {
+        "lines": 1000,
+        "types": 1
+      },
+      "suppressions": {
+        "by_kind": {
+          "checkstyle_off": 1,
+          "nopmd": 1,
+          "suppress_warnings": 2
+        },
+        "per_kloc": 4.0
+      },
+      "unresolved_references": 0.0
+    }
+  ],
+  "data_quality": {
+    "largest_scc_share": 0.0,
+    "unresolved_references": 0.0
+  },
+  "excluded": [ ],
+  "files": 1,
+  "generated_at": "2026-12-17T00:00:00Z",
+  "most_used": [ ],
+  "most_using": [ ],
+  "profile_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "profile_name": "coherence.json",
+  "reliable": true,
+  "repository": "shop-backend",
+  "schema_version": 1,
+  "score": {
+    "mean": null,
+    "mode": "worst",
+    "value": null,
+    "worst": null,
+    "worst_component": null,
+    "worst_measure": null
+  },
+  "skipped": [ ],
+  "skipped_ratio": 0.0,
+  "tool_version": "0.1.0"
+}

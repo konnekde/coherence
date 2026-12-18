@@ -1,0 +1,312 @@
+{
+  "births": [
+    {
+      "commit": "0000000000000000000000000000000000000834",
+      "component": "com.acme.shop.modules.orders",
+      "concern": "database",
+      "family": "jpa",
+      "ordinal": 2100
+    }
+  ],
+  "change_spread": [
+    {
+      "churn": 4210,
+      "from_ordinal": 3301,
+      "median": 1,
+      "outliers": 0,
+      "p90": 3,
+      "partial": false,
+      "to_ordinal": 3400
+    },
+    {
+      "churn": 0,
+      "from_ordinal": 3401,
+      "median": null,
+      "outliers": 0,
+      "p90": null,
+      "partial": false,
+      "to_ordinal": 3500
+    },
+    {
+      "churn": 6880,
+      "from_ordinal": 3901,
+      "median": 3,
+      "outliers": 1,
+      "p90": 7,
+      "partial": true,
+      "to_ordinal": 3964
+    }
+  ],
+  "migrations": [
+    {
+      "component": "com.acme.shop.modules.orders",
+      "concern": "database",
+      "family": "jdbc",
+      "patience": 2,
+      "shares": [
+        30.0,
+        30.0
+      ],
+      "since_commit": "0000000000000000000000000000000000000834",
+      "since_ordinal": 2100,
+      "state": "stalled"
+    },
+    {
+      "component": "com.acme.shop.modules.orders",
+      "concern": "database",
+      "family": "jdbc",
+      "patience": 3,
+      "shares": [
+        30.0,
+        30.0
+      ],
+      "since_commit": "0000000000000000000000000000000000000834",
+      "since_ordinal": 2100,
+      "state": "stalled"
+    },
+    {
+      "component": "com.acme.shop.modules.orders",
+      "concern": "database",
+      "family": "jdbc",
+      "patience": 5,
+      "shares": [
+        30.0,
+        30.0
+      ],
+      "since_commit": "0000000000000000000000000000000000000834",
+      "since_ordinal": 2100,
+      "state": "stalled"
+    },
+    {
+      "component": "com.acme.shop.modules.billing",
+      "concern": "json",
+      "family": "jsonp",
+      "patience": 2,
+      "shares": [
+        35.0,
+        45.0
+      ],
+      "since_commit": null,
+      "since_ordinal": null,
+      "state": "open"
+    },
+    {
+      "component": "com.acme.shop.modules.billing",
+      "concern": "json",
+      "family": "jsonp",
+      "patience": 3,
+      "shares": [
+        35.0,
+        45.0
+      ],
+      "since_commit": null,
+      "since_ordinal": null,
+      "state": "open"
+    },
+    {
+      "component": "com.acme.shop.modules.billing",
+      "concern": "json",
+      "family": "jsonp",
+      "patience": 5,
+      "shares": [
+        35.0,
+        45.0
+      ],
+      "since_commit": null,
+      "since_ordinal": null,
+      "state": "open"
+    }
+  ],
+  "profile_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "repository": "shop-backend",
+  "samples": [
+    {
+      "commit": "0000000000000000000000000000000000000834",
+      "components": [
+        {
+          "cross_family_reach": [ ],
+          "degree": {
+            "fan_in_p90": 0,
+            "fan_out_max": 0,
+            "fan_out_p90": 0,
+            "hub_candidates": [ ]
+          },
+          "group": null,
+          "module": ".",
+          "name": "com.acme.shop.modules.orders",
+          "paradigm_mix": [
+            {
+              "below_floor": [ ],
+              "concern": "database",
+              "coverage": 1.0,
+              "effective_families": 1.7548,
+              "entropy_bits": 0.8113,
+              "intentional": false,
+              "mixing_points": [ ],
+              "normalized_entropy": 0.8113,
+              "out_of_role_usage": [ ],
+              "role": "db",
+              "shares": {
+                "jdbc": 0.25,
+                "jpa": 0.75
+              },
+              "types": 8
+            }
+          ],
+          "reach": {
+            "p90": 0,
+            "p90_normalized": 0.0
+          },
+          "size": {
+            "lines": 1000,
+            "types": 10
+          },
+          "suppressions": {
+            "by_kind": { },
+            "per_kloc": 4.0
+          },
+          "unresolved_references": null
+        }
+      ],
+      "ordinal": 2100,
+      "reason": null,
+      "reliable": true,
+      "score": {
+        "components": [
+          {
+            "component": "com.acme.shop.modules.orders",
+            "measure": "normalized_entropy",
+            "score": 1.62
+          }
+        ],
+        "mean": 0.71,
+        "mode": "worst",
+        "value": 1.62,
+        "worst": 1.62,
+        "worst_component": "com.acme.shop.modules.orders",
+        "worst_measure": "normalized_entropy"
+      },
+      "status": "ok"
+    },
+    {
+      "commit": "0000000000000000000000000000000000000a41",
+      "components": [
+        {
+          "cross_family_reach": [ ],
+          "degree": {
+            "fan_in_p90": 0,
+            "fan_out_max": 0,
+            "fan_out_p90": 0,
+            "hub_candidates": [ ]
+          },
+          "group": null,
+          "module": ".",
+          "name": "com.acme.shop.modules.orders",
+          "paradigm_mix": [ ],
+          "reach": {
+            "p90": 0,
+            "p90_normalized": 0.0
+          },
+          "size": {
+            "lines": 1000,
+            "types": 10
+          },
+          "suppressions": {
+            "by_kind": { },
+            "per_kloc": 4.0
+          },
+          "unresolved_references": null
+        }
+      ],
+      "ordinal": 2625,
+      "reason": null,
+      "reliable": true,
+      "score": {
+        "components": [
+          {
+            "component": "com.acme.shop.modules.orders",
+            "measure": "normalized_entropy",
+            "score": 1.5
+          }
+        ],
+        "mean": 0.7,
+        "mode": "worst",
+        "value": 1.5,
+        "worst": 1.5,
+        "worst_component": "com.acme.shop.modules.orders",
+        "worst_measure": "normalized_entropy"
+      },
+      "status": "ok"
+    },
+    {
+      "commit": "0000000000000000000000000000000000000c4e",
+      "components": [ ],
+      "ordinal": 3150,
+      "reason": null,
+      "reliable": null,
+      "score": null,
+      "status": "empty"
+    },
+    {
+      "commit": "0000000000000000000000000000000000000e5b",
+      "components": [ ],
+      "ordinal": 3675,
+      "reason": "git failed: git ls-tree: fatal: bad object",
+      "reliable": null,
+      "score": null,
+      "status": "failed"
+    },
+    {
+      "commit": "0000000000000000000000000000000000001068",
+      "components": [
+        {
+          "cross_family_reach": [ ],
+          "degree": {
+            "fan_in_p90": 0,
+            "fan_out_max": 0,
+            "fan_out_p90": 0,
+            "hub_candidates": [ ]
+          },
+          "group": null,
+          "module": ".",
+          "name": "com.acme.shop.modules.orders",
+          "paradigm_mix": [ ],
+          "reach": {
+            "p90": 0,
+            "p90_normalized": 0.0
+          },
+          "size": {
+            "lines": 1000,
+            "types": 10
+          },
+          "suppressions": {
+            "by_kind": { },
+            "per_kloc": 4.0
+          },
+          "unresolved_references": null
+        }
+      ],
+      "ordinal": 4200,
+      "reason": null,
+      "reliable": false,
+      "score": {
+        "components": [
+          {
+            "component": "com.acme.shop.modules.orders",
+            "measure": "normalized_entropy",
+            "score": 1.25
+          }
+        ],
+        "mean": 0.5,
+        "mode": "worst",
+        "value": 1.25,
+        "worst": 1.25,
+        "worst_component": "com.acme.shop.modules.orders",
+        "worst_measure": "normalized_entropy"
+      },
+      "status": "ok"
+    }
+  ],
+  "schema_version": 1,
+  "shallow": false
+}

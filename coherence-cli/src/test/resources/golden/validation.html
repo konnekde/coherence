@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coherence validation shop-backend</title>
+<link rel="stylesheet" href="coherence.css">
+</head>
+<body>
+<header>
+<p class="credit">made by <a href="https://konnek.de">konnek.de</a> with love, published on <a href="https://konnek.tech">konnek.tech</a></p>
+</header>
+<h1>Which measures go with costly change here (exploratory)</h1>
+<table>
+<tr><th><button type="button">Measure</button></th><th><button type="button">n</button></th><th><button type="button">churn/kLOC rho [95%]</button></th><th><button type="button">fix share rho [95%]</button></th><th><button type="button">Across</button></th><th><button type="button">Over time</button></th></tr>
+<tr><td>mix</td><td data-sort="34">34</td><td data-sort="0.41">0.41 [0.12, 0.65]</td><td data-sort="0.36">0.36 [0.05, 0.61]</td><td>supported</td><td>weak</td></tr>
+<tr><td>migrations</td><td data-sort="12">12</td><td data-sort="0.45">0.45 [no interval]</td><td>unavailable</td><td>unsupported</td><td data-sort="">-</td></tr>
+</table>
+<h2>The rule</h2>
+<p>The expected sign is positive: a worse measure goes with costlier change.</p>
+<ul>
+<li>supported: n &gt;= 8, and every available proxy has rho &gt;= 0.3 with an interval excluding 0. With only one proxy available it is marked "based on 1 proxy".</li>
+<li>contradicted: the same, with rho &lt;= -0.3.</li>
+<li>weak: some proxies meet the bar and some do not, or the signs differ.</li>
+<li>unsupported: none meets the bar.</li>
+<li>insufficient data: n &lt; 8, or no variance.</li>
+</ul>
+<p>Partial rho is the rank correlation between a measure and a proxy once the lines of a component and the number of changes touching it are taken out.</p>
+<p>Whether to keep, gate or drop a measure is your decision; this page only shows what the history of the repository says.</p>
+<footer>
+<p class="credit">made by <a href="https://konnek.de">konnek.de</a> with love, published on <a href="https://konnek.tech">konnek.tech</a></p>
+</footer>
+<script id="sort-tables">
+(function () {
+  var NUMBER = 0;
+  var TEXT = 1;
+  var MISSING = 2;
+  function keyOf(cell) {
+    var written = cell.getAttribute('data-sort');
+    if (written === null) {
+      return {kind: TEXT, text: cell.textContent.trim().toLowerCase()};
+    }
+    return written === '' ? {kind: MISSING} : {kind: NUMBER, number: parseFloat(written)};
+  }
+  function compare(a, b, direction) {
+    if (a.kind === MISSING || b.kind === MISSING) {
+      return a.kind === b.kind ? 0 : (a.kind === MISSING ? 1 : -1);
+    }
+    if (a.kind !== b.kind) {
+      return (a.kind - b.kind) * direction;
+    }
+    return (a.kind === NUMBER ? a.number - b.number : a.text.localeCompare(b.text)) * direction;
+  }
+  function sortBy(table, header, direction) {
+    var rows = Array.prototype.filter.call(table.rows, function (row) { return !row.querySelector('th'); });
+    var keyed = rows.map(function (row) { return {row: row, key: keyOf(row.cells[header.cellIndex])}; });
+    keyed.sort(function (a, b) { return compare(a.key, b.key, direction); });
+    keyed.forEach(function (entry) { entry.row.parentNode.appendChild(entry.row); });
+    Array.prototype.forEach.call(table.querySelectorAll('th'), function (other) {
+      other.removeAttribute('aria-sort');
+    });
+    header.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('table'), function (table) {
+    Array.prototype.forEach.call(table.querySelectorAll('th button'), function (button) {
+      var header = button.parentNode;
+      button.addEventListener('click', function () {
+        sortBy(table, header, header.getAttribute('aria-sort') === 'ascending' ? -1 : 1);
+      });
+    });
+  });
+}());
+</script>
+</body>
+</html>

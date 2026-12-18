@@ -1,0 +1,81 @@
+{
+  "commit": "4f2a9c1000000000000000000000000000000000",
+  "components": [
+    {
+      "cross_family_reach": [
+        {
+          "concern": "database",
+          "edge_share": null,
+          "share": 0.0
+        }
+      ],
+      "degree": {
+        "fan_in_p90": 0,
+        "fan_out_max": 0,
+        "fan_out_p90": 0,
+        "hub_candidates": [ ]
+      },
+      "group": null,
+      "module": ".",
+      "name": "com.acme.shop.modules.orders",
+      "paradigm_mix": [
+        {
+          "below_floor": [ ],
+          "concern": "database",
+          "coverage": 1.0,
+          "effective_families": 1.6494,
+          "entropy_bits": 0.7219,
+          "intentional": false,
+          "mixing_points": [ ],
+          "normalized_entropy": 0.7219,
+          "out_of_role_usage": [ ],
+          "role": "db",
+          "shares": {
+            "jdbc": 0.2,
+            "jpa": 0.8
+          },
+          "types": 10
+        }
+      ],
+      "reach": {
+        "p90": 0,
+        "p90_normalized": 0.0
+      },
+      "score": null,
+      "size": {
+        "lines": 30,
+        "types": 10
+      },
+      "suppressions": {
+        "by_kind": { },
+        "per_kloc": 0.0
+      },
+      "unresolved_references": null
+    }
+  ],
+  "data_quality": {
+    "largest_scc_share": 0.0,
+    "unresolved_references": 0.0
+  },
+  "excluded": [ ],
+  "files": 10,
+  "generated_at": "2026-12-17T00:00:00Z",
+  "most_used": [ ],
+  "most_using": [ ],
+  "profile_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "profile_name": "coherence.json",
+  "reliable": true,
+  "repository": "shop-backend",
+  "schema_version": 1,
+  "score": {
+    "mean": null,
+    "mode": "worst",
+    "value": null,
+    "worst": null,
+    "worst_component": null,
+    "worst_measure": null
+  },
+  "skipped": [ ],
+  "skipped_ratio": 0.0,
+  "tool_version": "0.1.0"
+}

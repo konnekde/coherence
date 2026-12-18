@@ -1,0 +1,98 @@
+<section id="class-map">
+<h2>Class map</h2>
+<div class="class-map" id="class-map-viewer" tabindex="0" role="group" aria-label="Class map viewer: arrow keys pan, plus and minus zoom">
+<div class="class-map-controls">
+<button type="button" data-action="zoom-in" aria-label="Zoom in">+</button>
+<button type="button" data-action="zoom-out" aria-label="Zoom out">-</button>
+<button type="button" data-action="reset" aria-label="Reset the view">Reset</button>
+</div>
+<div class="class-map-viewport">
+<img src="graph.svg" alt="Class map: 2 classes, 2 interfaces, 2 packages, 3 usages">
+</div>
+</div>
+<script>
+(function () {
+  var viewer = document.getElementById('class-map-viewer');
+  var viewport = viewer.querySelector('.class-map-viewport');
+  var image = viewport.querySelector('img');
+  var view = {scale: 1, x: 0, y: 0};
+  var drag = null;
+  var ZOOM_STEP = 1.25;
+  var PAN_STEP = 60;
+  function draw() {
+    image.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')';
+  }
+  function zoom(factor, atX, atY) {
+    var next = Math.min(Math.max(view.scale * factor, 0.02), 50);
+    var ratio = next / view.scale;
+    view.x = atX - (atX - view.x) * ratio;
+    view.y = atY - (atY - view.y) * ratio;
+    view.scale = next;
+    draw();
+  }
+  function zoomAtCentre(factor) {
+    zoom(factor, viewport.clientWidth / 2, viewport.clientHeight / 2);
+  }
+  function reset() {
+    view.scale = viewport.clientWidth / image.naturalWidth;
+    view.x = 0;
+    view.y = 0;
+    draw();
+  }
+  function pan(dx, dy) {
+    view.x += dx;
+    view.y += dy;
+    draw();
+  }
+  var keys = {
+    ArrowLeft: function () { pan(PAN_STEP, 0); },
+    ArrowRight: function () { pan(-PAN_STEP, 0); },
+    ArrowUp: function () { pan(0, PAN_STEP); },
+    ArrowDown: function () { pan(0, -PAN_STEP); },
+    '+': function () { zoomAtCentre(ZOOM_STEP); },
+    '=': function () { zoomAtCentre(ZOOM_STEP); },
+    '-': function () { zoomAtCentre(1 / ZOOM_STEP); }
+  };
+  var actions = {
+    'zoom-in': function () { zoomAtCentre(ZOOM_STEP); },
+    'zoom-out': function () { zoomAtCentre(1 / ZOOM_STEP); },
+    'reset': reset
+  };
+  viewport.addEventListener('wheel', function (event) {
+    event.preventDefault();
+    var box = viewport.getBoundingClientRect();
+    zoom(event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP, event.clientX - box.left, event.clientY - box.top);
+  }, {passive: false});
+  viewport.addEventListener('pointerdown', function (event) {
+    drag = {x: event.clientX - view.x, y: event.clientY - view.y};
+    viewport.setPointerCapture(event.pointerId);
+  });
+  viewport.addEventListener('pointermove', function (event) {
+    if (drag) {
+      view.x = event.clientX - drag.x;
+      view.y = event.clientY - drag.y;
+      draw();
+    }
+  });
+  viewport.addEventListener('pointerup', function () { drag = null; });
+  viewport.addEventListener('pointercancel', function () { drag = null; });
+  viewer.addEventListener('click', function (event) {
+    var action = actions[event.target.getAttribute('data-action')];
+    if (action) {
+      action();
+    }
+  });
+  viewer.addEventListener('keydown', function (event) {
+    var key = keys[event.key];
+    if (key) {
+      event.preventDefault();
+      key();
+    }
+  });
+  image.addEventListener('load', reset);
+  if (image.complete) {
+    reset();
+  }
+}());
+</script>
+</section>

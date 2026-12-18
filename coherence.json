@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "scan": {
+    "source_roots": ["src/main/java"],
+    "exclude": ["**/src/it/**"],
+    "exclude_modules": []
+  },
+  "components": {
+    "rules": [{"prefix": "tech.konnek.coherence.modules", "depth": 1}],
+    "fold": ["internal"]
+  },
+  "roles": {},
+  "families": {},
+  "score": "worst",
+  "maxima": {
+    "suppressions_per_kloc": 1.0,
+    "fan_out_p90": 12,
+    "fan_in_p90": 20,
+    "reach_p90_normalized": 6.0
+  }
+}

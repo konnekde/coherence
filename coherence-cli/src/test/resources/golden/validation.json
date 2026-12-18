@@ -1,0 +1,51 @@
+{
+  "measures": [
+    {
+      "cross_sectional": "supported",
+      "longitudinal": "weak",
+      "measure": "mix",
+      "n": 34,
+      "proxies": [
+        {
+          "ci_high": 0.65,
+          "ci_low": 0.12,
+          "partial_rho": 0.41,
+          "proxy": "churn/kLOC",
+          "unavailable_reason": null
+        },
+        {
+          "ci_high": 0.61,
+          "ci_low": 0.05,
+          "partial_rho": 0.36,
+          "proxy": "fix share",
+          "unavailable_reason": null
+        }
+      ]
+    },
+    {
+      "cross_sectional": "unsupported",
+      "longitudinal": null,
+      "measure": "migrations",
+      "n": 12,
+      "proxies": [
+        {
+          "ci_high": null,
+          "ci_low": null,
+          "partial_rho": 0.45,
+          "proxy": "churn/kLOC",
+          "unavailable_reason": null
+        },
+        {
+          "ci_high": null,
+          "ci_low": null,
+          "partial_rho": null,
+          "proxy": "fix share",
+          "unavailable_reason": "fewer than 60% of the subjects follow Conventional Commits"
+        }
+      ]
+    }
+  ],
+  "profile_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "repository": "shop-backend",
+  "schema_version": 1
+}

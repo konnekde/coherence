@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "scan": {
+    "source_roots": ["src/main/java"],
+    "exclude": ["**/generated/**"],
+    "exclude_modules": []
+  },
+  "components": {
+    "rules": [{"prefix": "com.acme.shop.modules", "depth": 1}],
+    "fold": ["internal"],
+    "groups": {"com.acme.shop.legacy": "LEGACY"}
+  },
+  "roles": {
+    "db": ["db", "persistence"],
+    "http": ["http", "rest"]
+  },
+  "families": {
+    "database": {
+      "jpa": {
+        "matchers": [{"import_prefix": "jakarta.persistence"}],
+        "allowed_roles": ["db"],
+        "rationale": "our standard for tables we own"
+      },
+      "jdbc": {
+        "matchers": [{"import_prefix": "java.sql"}],
+        "rationale": "the old way, kept where a query is too hard for JPA"
+      }
+    }
+  }
+}

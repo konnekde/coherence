@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Never record Claude/Anthropic as co-author. Mirrors the maintainer's global hook, which a local
+# core.hooksPath (.githooks) would otherwise bypass.
+# Then reject any message that still mentions Claude or Anthropic: no bypass, CI checks the history too.
+set -euo pipefail
+sed -i -E '/^[Cc]o-[Aa]uthored-[Bb]y:.*([Cc]laude|[Aa]nthropic)/d; /Generated with \[Claude Code\]/d; /^Claude-Session:/d' "$1"
+sed -i -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$1"
+
+# Git comment lines (#) and the verbose diff below the scissors line are not part of the message.
+offending=$(awk '/^# -+ >8 -+$/ {exit} /^#/ {next} tolower($0) ~ /claude|anthropic/ {print; exit}' "$1")
+if [[ -n "$offending" ]]; then
+    echo "[commit-msg] A commit message never mentions Claude or Anthropic; remove: $offending" >&2
+    exit 1
+fi
