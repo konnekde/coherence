@@ -133,10 +133,16 @@
   as it was, and re-running the job starts over.
 - **A failure after Central has published is not safe to re-run**: the Central wait times out, the checksum step
   fails, or `git push --atomic` is rejected. Check the deployment on the Central Portal first. If it is `PUBLISHED`,
-  do **not** re-run the job (Central rejects the duplicate version): tag `v<version>` on the release commit, push
-  `release/v<version>` (or run `.github/scripts/release-pr.sh push` locally), then create the GitHub release and open
-  the pull request by hand as the "If creating the GitHub release fails" and "If opening the pull request fails"
-  bullets below say. If the deployment failed or was dropped, re-running is safe.
+  do **not** re-run the job (Central rejects the duplicate version). One procedure recovers it whether or not the
+  release commit exists, because the runner's clone is gone either way: check out the run's commit
+  (`git checkout $GITHUB_SHA`, the commit named on the run page), set the released version with
+  `mvn -B versions:set -DnewVersion=<version> -DgenerateBackupPoms=false`, then run
+  `GH_TOKEN=<token with contents:write> GITHUB_REPOSITORY=konnekde/coherence .github/scripts/release-pr.sh push <version> <major>.<minor>.<patch+1>-SNAPSHOT`.
+  `push` expects the release version already set in the working tree and `mvn` on the `PATH`; it sets the git user
+  in that clone, commits the release version, tags `v<version>`, sets and commits the next development version, and
+  pushes `release/v<version>` and the tag in one atomic push. Then create the GitHub release and open the pull
+  request by hand as the "If creating the GitHub release fails" and "If opening the pull request fails" bullets
+  below say. If the deployment failed or was dropped, re-running is safe.
 - The job never pushes to `main`. The release pull request carries the two release commits; once it is
   merged, `main` has moved by those two commits (and the merge commit): pull before the next commit.
 - **Merge the release pull request with a merge commit, never squash or rebase.** Tag `v<version>`
@@ -162,9 +168,13 @@
   branch and the GitHub release exist: open the pull request by hand from `release/v<version>` into `main`,
   merge it with a merge commit, and do not re-run the job.
 - If creating the GitHub release fails, Central, the tag and the branch exist and no pull request is open:
-  create the GitHub release by hand (`gh release create v<version>` with the run's `SHA256SUMS` artifact and the
-  `-all` jar from Central; check the downloaded jar with `sha256sum -c SHA256SUMS` before attaching it), then
-  open the pull request by hand as above. A re-run skips and does neither.
+  create the GitHub release by hand (`gh release create v<version>`) attaching all three files:
+  `coherence-cli-<version>-all.jar`, `coherence-cli-<version>-all.jar.asc` and `SHA256SUMS`. Download the jar and its
+  `.asc` from Maven Central and `gpg --verify` the jar against its `.asc`. Take `SHA256SUMS` from the run's artifact;
+  if the checksum step failed there is no artifact: put the two downloaded files in a directory and run
+  `.github/scripts/release-checksums.sh <that dir> release-files <version>`, which writes `SHA256SUMS` next to copies
+  of both files in `release-files/`. Check the jar with `sha256sum -c SHA256SUMS` before attaching. Then open the
+  pull request by hand as above. A re-run skips and does neither.
 - A push to `main` while a release job runs cannot be released by that job: the release pull request
   would hold a version built without it, and a Central version can never be withdrawn. The job
   therefore checks `origin/main` before the deploy and stops with an error; nothing is published.

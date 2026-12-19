@@ -144,10 +144,8 @@ jobs:
 
       # Published before anything is tagged or pushed: a failure before Central has published leaves the remote as it
       # was, and a re-run starts over. A failure after Central has published (the wait for it times out, the checksum
-      # step fails, git push --atomic is rejected) does not: check the Central Portal deployment first. If it is
-      # PUBLISHED, do not re-run (Central rejects the duplicate version): tag v<version> on the release commit, push
-      # release/v<version> (or run release-pr.sh push locally), then create the GitHub release and open the pull
-      # request by hand. See agents/RELEASE.md.
+      # step fails, git push --atomic is rejected) does not: do not re-run once the Central Portal deployment is
+      # PUBLISHED. See agents/RELEASE.md, "A failure after Central has published".
       - name: Publish to Maven Central
         if: steps.version.outputs.skip != 'true'
         env:
@@ -187,9 +185,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/release-pr.sh push "$NEXT" "$SNAPSHOT"
 
-      # When this step fails, Central, the tag and the branch exist: create the GitHub release by hand (gh release create
-      # with the run's SHA256SUMS artifact and the -all jar from Central, checked with sha256sum -c SHA256SUMS before
-      # attaching), then open the pull request by hand. A re-run skips and does neither.
+      # When this step fails, Central, the tag and the branch exist: create the GitHub release by hand with all three
+      # files (the -all jar and its .asc from Central, SHA256SUMS from the run's artifact, or written by
+      # release-checksums.sh when the checksum step failed), then open the pull request by hand. A re-run skips and
+      # does neither. See agents/RELEASE.md, "If creating the GitHub release fails".
       - name: Create the GitHub release
         if: steps.version.outputs.skip != 'true'
         env:

@@ -58,7 +58,8 @@ Run them in order for slice 1, then 2, and so on. The user may queue the next on
 - Commit messages follow [`RELEASE.md`](RELEASE.md): `feat:` for a slice's code, `chore:` for
   plan-only changes; the user confirms the prefix. "When done, commit push" is that confirmation in
   advance: commit once the last code agent's targeted runs passed and the main session checked
-  them. After the push, check the GitHub Actions run and fix what it reports.
+  them. Push to a branch with an open pull request (or to `main`): CI runs on nothing else. Then check the
+  GitHub Actions run and fix what it reports.
 - Stage named paths, never logs or `.local/`; fetch first, and if the remote branch was rebased
   onto `main`, compare with `git range-diff` and rebase only the new commits on top before pushing.
 

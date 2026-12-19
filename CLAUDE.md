@@ -38,8 +38,9 @@
 - Every code change MUST include corresponding tests — that's how you know you're finished: a bug fix starts from a test reproducing it; a refactor needs tests green before and after.
 - Match the surrounding code's style, naming, idiom, comment density.
 - Report outcomes as-is: a failing gate with its output, a skipped step by name.
-- Verify locally with targeted tests (`mvn -pl <module> test -Dtest=<Class>`), push, let GitHub Actions run the
-  full `mvn verify` gate, then check the CI run and fix what it reports.
+- Verify locally with targeted tests (`mvn -pl <module> test -Dtest=<Class>`), push to a branch with an open pull
+  request (or to `main`) so GitHub Actions runs the full `mvn verify` gate, then check the CI run and fix what it
+  reports.
 
 **Subagents and reviews.**
 - Brief a subagent with links to the files it needs, not paraphrases. State only what you verified yourself this session.

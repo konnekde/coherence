@@ -8,6 +8,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 version=0.1.0
 repo_url=https://github.com/konnekde/coherence
+developer_connection=scm:git:git@github.com:konnekde/coherence.git
 copy=$(mktemp -d)
 trap 'rm -rf "${copy:?}"' EXIT
 
@@ -22,15 +23,17 @@ expected_listing() {
 }
 
 # Central requires url, licenses, developers and scm on every POM. The child POMs inherit them from coherence-parent, so
-# the parent POM (the one without a <parent>) must hold them itself, and every module's resolved (effective) POM must
-# name the repository itself: Maven appends the module name to an inherited url and scm unless the parent opts out.
+# the parent POM (the one without a <parent>, exactly one) must hold the licenses, developers and scm itself, and every
+# module's resolved (effective) POM must name the repository itself in its url and scm: Maven appends the module name to
+# an inherited url and scm unless the parent opts out.
 check_pom_metadata() {
-  local bundle=$1 pom module content element value effective scm
+  local bundle=$1 pom module content element value effective scm parentless=0
   while read -r pom; do
     module=$(basename "$(dirname "$(dirname "$pom")")")
     content=$(unzip -p "$bundle" "$pom")
     if ! grep -q '<parent>' <<< "$content"; then
-      for element in '<url>' '<licenses>' '<developers>' '<scm'; do
+      parentless=$((parentless + 1))
+      for element in '<licenses>' '<developers>' '<scm'; do
         grep -q "$element" <<< "$content" || { echo "release dry run: $pom has no $element element, which Central requires" >&2; return 1; }
       done
     fi
@@ -39,11 +42,12 @@ check_pom_metadata() {
     scm=$(sed -n '/^  <scm/,/^  <\/scm>/p' "$effective")
     grep -qx "  <url>$repo_url</url>" "$effective" ||
       { echo "release dry run: $module resolves a <url> other than $repo_url (an appended module path?)" >&2; return 1; }
-    for value in "<connection>scm:git:$repo_url.git</connection>" "<url>$repo_url</url>"; do
+    for value in "<connection>scm:git:$repo_url.git</connection>" "<developerConnection>$developer_connection</developerConnection>" "<url>$repo_url</url>"; do
       grep -qF "$value" <<< "$scm" ||
         { echo "release dry run: $module resolves an <scm> without $value (an appended module path?)" >&2; return 1; }
     done
   done < <(unzip -Z1 "$bundle" | grep '\.pom$')
+  [ "$parentless" -eq 1 ] || { echo "release dry run: $parentless POMs without a <parent> in the bundle, expected exactly one (the parent POM)" >&2; return 1; }
 }
 
 (cd "$root" && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | tar -xf - -C "$copy"

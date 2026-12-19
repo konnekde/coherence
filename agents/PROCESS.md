@@ -55,7 +55,8 @@
     gates -- don't stop between slices; log the standing approval in the dissent log.
 - **Feature branch: push first, full gates after.**
   - When asked to commit and push on a feature branch, commit and push first, then check the GitHub
-    Actions run, which executes the full `mvn verify`.
+    Actions run, which executes the full `mvn verify`. CI triggers only on a push to `main`, on a pull
+    request and on `workflow_dispatch`: a branch push runs it only when the branch has an open pull request.
   - Gating the push on a full local `mvn verify` applies only to `main`.
 - **"Was removed at one point" means search the history.** Use `git log -S` and `git log --follow`,
   never just the branch diff. "Not in the diff" is not "was never there".

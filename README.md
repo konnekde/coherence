@@ -195,7 +195,7 @@ This `pom.xml` fragment runs Coherence only when you ask for it with `mvn verify
 </profiles>
 ```
 
-The latest version is on [Maven Central](https://central.sonatype.com/artifact/tech.konnek/coherence-maven-plugin).
+The latest version is on [Maven Central](https://central.sonatype.com/artifact/tech.konnek.coherence/coherence-maven-plugin).
 
 Move the `<plugin>` out of the profile to run it on every build. With the plugin in the `pom.xml`, `history` and
 `validate` run by name:
