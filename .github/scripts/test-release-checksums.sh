@@ -1,36 +1,72 @@
 #!/usr/bin/env bash
-# Tests for release-checksums.sh on directories of a dummy jar.
+# Tests for release-checksums.sh on source directories of a dummy jar and signature.
 # Run: .github/scripts/test-release-checksums.sh
 set -euo pipefail
 
 . "$(dirname "$0")/test-lib.sh"
 script="$(cd "$(dirname "$0")" && pwd)/release-checksums.sh"
 
-release_dir() {  # release_dir <dir> <version>: the release file, a dummy jar
+source_dir() {  # source_dir <dir> <version>: the build output, a dummy jar and its signature
   mkdir -p "$1"
   printf jar > "$1/coherence-cli-$2-all.jar"
+  printf sig > "$1/coherence-cli-$2-all.jar.asc"
+}
+run() {  # run <args...>: the script's exit code; the output goes to $stubs/output
+  local code=0
+  "$script" "$@" > "$stubs/output" 2>&1 || code=$?
+  echo "$code"
 }
 
-release_dir "$stubs/jar" 0.1.0
-"$script" "$stubs/jar" 0.1.0 > /dev/null
+source_dir "$stubs/ok" 0.1.0
+code=$(run "$stubs/ok" "$stubs/ok-out" 0.1.0)
 expected="$(printf jar | sha256sum | cut -d' ' -f1)  coherence-cli-0.1.0-all.jar"
-verdict "the jar: SHA256SUMS holds exactly its line" "$(yes_if test "$(cat "$stubs/jar/SHA256SUMS")" = "$expected")"
-verdict "the jar: sha256sum --check accepts it" "$(yes_if sh -c "cd '$stubs/jar' && sha256sum --check --quiet SHA256SUMS")"
+verdict "the files: exit 0" "$(yes_if test "$code" -eq 0)" "exit $code"
+verdict "the files: the jar and its signature are copied, with SHA256SUMS, nothing else" \
+  "$(yes_if test "$(ls -A "$stubs/ok-out")" = "$(printf 'SHA256SUMS\ncoherence-cli-0.1.0-all.jar\ncoherence-cli-0.1.0-all.jar.asc')")"
+verdict "the files: the signature is copied unchanged" "$(yes_if test "$(cat "$stubs/ok-out/coherence-cli-0.1.0-all.jar.asc")" = sig)"
+verdict "the files: SHA256SUMS holds exactly the jar's line" "$(yes_if test "$(cat "$stubs/ok-out/SHA256SUMS")" = "$expected")"
+verdict "the files: sha256sum --check accepts it" "$(yes_if sh -c "cd '$stubs/ok-out' && sha256sum --check --quiet SHA256SUMS")"
 
-mkdir "$stubs/empty"
-verdict "no jar: exit 1" "$(yes_if test "$("$script" "$stubs/empty" 0.1.0 > /dev/null 2>&1; echo $?)" -eq 1)"
-verdict "no jar: the message names the jar" "$(yes_if grep -q 'coherence-cli-0.1.0-all.jar' <<< "$("$script" "$stubs/empty" 0.1.0 2>&1 || true)")"
-verdict "no jar: no SHA256SUMS" "$(yes_if test ! -e "$stubs/empty/SHA256SUMS")"
+source_dir "$stubs/empty-out-source" 0.1.0
+mkdir "$stubs/empty-out"
+code=$(run "$stubs/empty-out-source" "$stubs/empty-out" 0.1.0)
+verdict "an existing empty out dir: exit 0" "$(yes_if test "$code" -eq 0)" "exit $code"
 
-release_dir "$stubs/extra" 0.1.0
-printf x > "$stubs/extra/stray.txt"
-verdict "a stray file: exit 1" "$(yes_if test "$("$script" "$stubs/extra" 0.1.0 > /dev/null 2>&1; echo $?)" -eq 1)"
-verdict "a stray file: no SHA256SUMS" "$(yes_if test ! -e "$stubs/extra/SHA256SUMS")"
+mkdir "$stubs/no-jar"
+printf sig > "$stubs/no-jar/coherence-cli-0.1.0-all.jar.asc"
+code=$(run "$stubs/no-jar" "$stubs/no-jar-out" 0.1.0)
+verdict "no jar: exit 1" "$(yes_if test "$code" -eq 1)" "exit $code"
+verdict "no jar: the message names the jar" "$(yes_if grep -q 'coherence-cli-0.1.0-all.jar is missing' "$stubs/output")"
+verdict "no jar: nothing is written" "$(yes_if test ! -e "$stubs/no-jar-out")"
 
-release_dir "$stubs/other" 0.0.9
-verdict "a jar of another version: exit 1" "$(yes_if test "$("$script" "$stubs/other" 0.1.0 > /dev/null 2>&1; echo $?)" -eq 1)"
-verdict "a jar of another version: no SHA256SUMS" "$(yes_if test ! -e "$stubs/other/SHA256SUMS")"
+mkdir "$stubs/no-asc"
+printf jar > "$stubs/no-asc/coherence-cli-0.1.0-all.jar"
+code=$(run "$stubs/no-asc" "$stubs/no-asc-out" 0.1.0)
+verdict "no signature: exit 1" "$(yes_if test "$code" -eq 1)" "exit $code"
+verdict "no signature: the message names the signature" "$(yes_if grep -q 'coherence-cli-0.1.0-all.jar.asc is missing' "$stubs/output")"
+verdict "no signature: nothing is written" "$(yes_if test ! -e "$stubs/no-asc-out")"
 
-verdict "no arguments: exit 1" "$(yes_if test "$("$script" > /dev/null 2>&1; echo $?)" -eq 1)"
+source_dir "$stubs/stray-source" 0.1.0
+mkdir "$stubs/stray-out"
+printf x > "$stubs/stray-out/stray.txt"
+code=$(run "$stubs/stray-source" "$stubs/stray-out" 0.1.0)
+verdict "a stray file: exit 1" "$(yes_if test "$code" -eq 1)" "exit $code"
+verdict "a stray file: the message names it" "$(yes_if grep -q 'stray.txt' "$stubs/output")"
+verdict "a stray file: no SHA256SUMS" "$(yes_if test ! -e "$stubs/stray-out/SHA256SUMS")"
+
+source_dir "$stubs/hidden-source" 0.1.0
+mkdir "$stubs/hidden-out"
+printf x > "$stubs/hidden-out/.stray"
+code=$(run "$stubs/hidden-source" "$stubs/hidden-out" 0.1.0)
+verdict "a hidden .stray file: exit 1" "$(yes_if test "$code" -eq 1)" "exit $code"
+verdict "a hidden .stray file: no SHA256SUMS" "$(yes_if test ! -e "$stubs/hidden-out/SHA256SUMS")"
+
+source_dir "$stubs/other" 0.0.9
+code=$(run "$stubs/other" "$stubs/other-out" 0.1.0)
+verdict "files of another version: exit 1" "$(yes_if test "$code" -eq 1)" "exit $code"
+verdict "files of another version: nothing is written" "$(yes_if test ! -e "$stubs/other-out")"
+
+code=$(run)
+verdict "no arguments: exit 1" "$(yes_if test "$code" -eq 1)" "exit $code"
 
 finish

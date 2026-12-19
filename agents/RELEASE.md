@@ -4,13 +4,16 @@
   `revert` or breaking commit since the last tag is published to Maven Central, tagged
   `v<version>` and given a GitHub release; its two release commits arrive in `main` through a release
   pull request.
-- Nobody sets versions or pushes tags by hand; the commit messages decide the version.
+- The commit messages decide the version; the one hand-set version is a POM version raised past the last tag (section 3).
+  Tags are pushed by the job, by hand only when a failed release is recovered (section 4).
 
 ## How It Works
 
-### 1. Every push and pull request runs CI
+### 1. Every push to `main` and every pull request runs CI
 
-- `.github/workflows/ci.yml`, job **check**:
+- `.github/workflows/ci.yml` runs on every push to `main`, every pull request and on `workflow_dispatch`; jobs
+  **check** and **release-dry-run** run in parallel.
+- Job **check**:
 
 1. `python3 scripts/check-wiki-docs.py` -- the plan checker
 2. `python3 scripts/test_check_wiki_docs.py` -- the tests of the plan checker
@@ -22,11 +25,21 @@
 7. `.github/scripts/test-next-version.sh`, `test-release-checksums.sh` and `test-release-pr.sh` -- the tests of the
    version, checksum and release pull request scripts; they share `.github/scripts/test-lib.sh`
 8. install gitleaks 8.30.1 from its release tarball, checked against a pinned SHA-256
-9. `mvn -B -ntp verify` on JDK 21 (Temurin) -- tests, static analysis, coverage, secret scan of the git history
+9. `mvn -B -ntp verify` on JDK 21.0.13+2 (Temurin) -- tests, static analysis, coverage, secret scan of the git history.
+   `java-version` is one exact version, never `21`: `scripts/check-pinned-versions.py` rejects a floating one
 10. `java -jar coherence-cli/target/coherence-cli-*-all.jar --help` -- proves the shaded jar starts
-11. `.github/scripts/release-dry-run.sh` -- the release dry run: `mvn -P release deploy -DskipUpload=true
-    -Dgpg.skip` at version 0.1.0 in a throwaway copy of the tree, then the files of `central-bundle.zip`
-    compared to an exact allowlist (jars, POMs, sources, Javadoc and their checksums); nothing is sent to Central
+
+- Job **release-dry-run**: its own checkout and JDK, `.github/scripts/release-dry-run.sh` -- the release dry run:
+  `mvn -P release deploy -DskipUpload=true -Dgpg.skip -Dmaven.install.skip=true` at version 0.1.0 in a throwaway copy
+  of the tree, then
+  - the POMs of `central-bundle.zip` checked for the metadata Central requires: `url`, `licenses`, `developers` and
+    `scm` on the parent POM, and, for every module, the resolved `url` and `scm` are the plain repository URL (no module
+    name appended)
+  - the files of `central-bundle.zip` compared to an exact allowlist (jars, POMs, sources, Javadoc and their
+    checksums)
+  - it runs with `-Dgpg.skip` and sends nothing to Central: it checks names, checksums and POM metadata, not
+    signatures; signing runs only in the real release
+- The `release` job needs both jobs.
 
 ### 2. Commit messages decide the version
 
@@ -46,6 +59,8 @@
   nothing. They ship with the next release that does.
 - A breaking change needs the user's explicit confirmation first.
 - A commit without a prefix is never counted: write the prefix every time.
+- Only a subject starting `revert:` (or `revert(scope):`) releases. The default message of `git revert` and of GitHub's
+  Revert button, `Revert "..."`, does not match: reword it to `revert: ...` when the revert is to be released.
 
 | Prefix | Use for | Release |
 |---|---|---|
@@ -69,12 +84,15 @@
 - The root `pom.xml` has a `release` profile from the start, so the first push to `main` after the release pipeline
   landed publishes version 0.1.0: with no `v*` tag yet, the first release is the POM's version without `-SNAPSHOT`
   (the history already holds a `feat:` commit, and the POM says `0.1.0-SNAPSHOT`).
+- With no `v*` tag yet, **any** push to `main` publishes the POM version (0.1.0), even a `docs:` commit: the
+  history already holds a `feat:`, and no tag marks it as released.
 - A version raised by hand in the POM (say to `0.5.0-SNAPSHOT`) is never lowered by the script.
 
 ### 4. The release job
 
-- `ci.yml`, job **release**: runs after **check** on a push to `main` only, one at a time
-  (`concurrency: release`), never for pull requests.
+- `ci.yml`, job **release**: runs after **check** and **release-dry-run** on a push to `main` only, one at a time
+  (`concurrency: release`), never for pull requests. It runs in the GitHub Environment `release`, which holds the
+  secrets (see Prerequisites).
 - Its checkout keeps no credentials (`persist-credentials: false`); the workflow token is `GH_TOKEN` on
   three steps only: the push step, the GitHub release step and the open-pull-request step. `mvn` runs
   without it (`release-pr.sh push` starts it with `env -u GH_TOKEN`), and the push authenticates with
@@ -87,29 +105,38 @@
    not merged yet, or when this run is older than a release already merged into `main`
 2. fetches `origin/main` and stops with an error when it is no longer the commit being released
    (`$GITHUB_SHA`): a push that landed after this run started
-3. `mvn versions:set` to the release version, then
-   `mvn -B -ntp -P release deploy -DskipTests -Dinvoker.skip=true -Dcheckstyle.skip -Dpmd.skip -Dspotbugs.skip -Djacoco.skip -Dgitleaks.skip=true -Dfastcrap.missingCoverage=skip`:
-   sources and Javadoc jars, GPG signatures, upload to the Central Portal, waiting until the
-   version is published; the tests and gates are not repeated, the **check** job ran them. The build has no
-   coverage file without the tests, so `-Dfastcrap.missingCoverage=skip` makes the CRAP check skip the methods it
-   cannot score instead of failing on them
-4. That build also makes `coherence-cli-<version>-all.jar`; the job copies it into `release-files/` and writes
-   `SHA256SUMS` over it (`.github/scripts/release-checksums.sh`, which stops the job when the jar is missing, named
-   for another version, or anything else sits beside it). The jar exists only after the deploy, so the sums are
-   written after the publish and before the tag and the push. `SHA256SUMS` is also uploaded as a workflow artifact of
-   the release run
+3. `mvn versions:set` to the release version, then `mvn -B -ntp -P release deploy`: sources and Javadoc jars, GPG
+   signatures, upload to the Central Portal, waiting until the version is published (at most 2700 seconds,
+   `waitMaxTime` in the `release` profile; the job's timeout is 60 minutes). The tests and gates are not repeated, the
+   **check** job ran them: the `release` profile's `<properties>` switch them off (`skipTests`, `invoker.skip`,
+   `checkstyle.skip`, `pmd.skip`, `cpd.skip`, `spotbugs.skip`, `jacoco.skip`, `gitleaks.skip`). The build has no
+   coverage file without the tests, so `fastcrap.missingCoverage=skip` in the profile makes fast-crap warn and skip
+   the module instead of failing. The dry run builds with the same profile
+4. That build also makes `coherence-cli-<version>-all.jar` and, from maven-gpg-plugin, its signature
+   `coherence-cli-<version>-all.jar.asc` in `coherence-cli/target`. `.github/scripts/release-checksums.sh
+   coherence-cli/target release-files <version>` owns the release file set: it copies the two files into
+   `release-files/` and writes `SHA256SUMS` over the jar (not the signature, which verifies the jar by itself). It stops
+   the job when either file is missing, named for another version, or `release-files/` holds anything else (dotfiles
+   included). The files exist only after the deploy, so the sums are written after the publish and before the tag and
+   the push. `SHA256SUMS` is also uploaded as a workflow artifact of the release run
 5. `.github/scripts/release-pr.sh push`: commits `chore(release): v<version>` as `github-actions[bot]`, tags it
    `v<version>`, sets the next development version `<major>.<minor>.<patch+1>-SNAPSHOT`, commits
    `chore(release): next development version ...`, and pushes branch `release/v<version>` and the tag in one
    `git push --atomic` (both land or neither), authenticating with the workflow token on that one command line
-6. creates the GitHub release with generated notes, naming the Central coordinates and attaching
-   `coherence-cli-<version>-all.jar` and `SHA256SUMS`
+6. creates the GitHub release with generated notes, naming the Central coordinates and attaching everything in
+   `release-files/`: `coherence-cli-<version>-all.jar`, its `.asc` signature and `SHA256SUMS`
 7. `.github/scripts/release-pr.sh open`: opens the pull request `chore(release): v<version>` from the release
    branch into `main` with `gh pr create`; last, so a failure here leaves Central, the tag, the branch and the
    GitHub release in place
 
-- Central is published before anything is tagged or pushed: a failed upload leaves the remote as it
-  was, and re-running the job starts over cleanly.
+- Central is published before anything is tagged or pushed: a failure before Central has published leaves the remote
+  as it was, and re-running the job starts over.
+- **A failure after Central has published is not safe to re-run**: the Central wait times out, the checksum step
+  fails, or `git push --atomic` is rejected. Check the deployment on the Central Portal first. If it is `PUBLISHED`,
+  do **not** re-run the job (Central rejects the duplicate version): tag `v<version>` on the release commit, push
+  `release/v<version>` (or run `.github/scripts/release-pr.sh push` locally), then create the GitHub release and open
+  the pull request by hand as the "If creating the GitHub release fails" and "If opening the pull request fails"
+  bullets below say. If the deployment failed or was dropped, re-running is safe.
 - The job never pushes to `main`. The release pull request carries the two release commits; once it is
   merged, `main` has moved by those two commits (and the merge commit): pull before the next commit.
 - **Merge the release pull request with a merge commit, never squash or rebase.** Tag `v<version>`
@@ -158,10 +185,10 @@
 
 ### Where each artifact goes
 
-- Java artifacts to Maven Central, the jar's checksum to the GitHub release page only.
+- Everything to Maven Central; the `-all` jar, its `.asc` signature and `SHA256SUMS` also to the GitHub release page.
 - Central gets `coherence-cli` (and its `-all` jar), `coherence-maven-plugin` and the parent POM
   `coherence-parent`, with their sources, Javadoc and signatures; the release dry run checks the list.
-- The GitHub release page gets the `-all` jar and `SHA256SUMS` (a line for the jar).
+- The GitHub release page gets the `-all` jar, its `.asc` signature and `SHA256SUMS` (a line for the jar).
 
 ## Prerequisites
 
@@ -171,8 +198,9 @@
 
 ### GitHub Actions secrets
 
-- Shared secrets (repository or organization level), kept that way so other projects release with
-  the same Central token and signing key; only the release job reads them.
+- The secrets are stored in the GitHub Environment `release`, not as repository secrets: create the environment
+  with a deployment branch rule that allows `main` only. The release job declares `environment: release`, so only a
+  run on `main` can read them; the other jobs and any other branch never see them.
 
 | Secret | Purpose |
 |---|---|
@@ -184,7 +212,8 @@
 - The public half of the signing key is on a public key server (Central checks the signatures
   against it).
 - Never print a secret in a workflow step and never write one into the repository.
-- The release job runs only on pushes to `main`, so pull requests from forks never see the secrets.
+- The release job runs only on pushes to `main` and the environment allows `main` only, so pull requests from forks
+  never see the secrets.
 
 ### GitHub settings
 
@@ -209,15 +238,15 @@
 
 | File | Purpose |
 |---|---|
-| `.github/workflows/ci.yml` | job `check` on every push and pull request; job `release` on push to `main` |
+| `.github/workflows/ci.yml` | jobs `check` and `release-dry-run` on every push to `main` and every pull request; job `release` on push to `main` |
 | `.github/dependabot.yml` | weekly bumps of the GitHub Actions (`ci:`) and the Maven dependencies (`build:`) |
 | `.github/zizmor.yml` | the zizmor config: only the `unpinned-uses` audit |
 | `.github/scripts/next-version.sh` | the next version from the commits since the last tag |
 | `.github/scripts/test-next-version.sh` | its tests, run by the `check` job |
 | `.github/scripts/test-lib.sh` | the isolated git environment, the `$stubs` scratch directory, `failures`, `verdict`, `yes_if` and `finish`, sourced by every `test-*.sh` |
-| `.github/scripts/release-checksums.sh`, `test-release-checksums.sh` | `SHA256SUMS` over the `-all` jar; its tests |
+| `.github/scripts/release-checksums.sh`, `test-release-checksums.sh` | the release file set (`-all` jar and its `.asc`) and `SHA256SUMS` over the jar; its tests |
 | `.github/scripts/release-pr.sh`, `test-release-pr.sh` | `push` (the release commits, the tag, the release branch) and `open` (the release pull request); its tests, run by the `check` job |
-| `.github/scripts/release-dry-run.sh` | the release profile without upload or signing, the bundle compared to an allowlist |
-| `pom.xml` (profile `release`) | sources, Javadoc, signing and publishing |
+| `.github/scripts/release-dry-run.sh` | the release profile without upload or signing; the bundle's POM metadata checked and its files compared to an allowlist; run by the `release-dry-run` job |
+| `pom.xml` (profile `release`) | sources, Javadoc, signing, publishing, and the skip properties of the gates the `check` job ran |
 | `.githooks/pre-commit` | the plan check, the pinned-version checks (poms, workflows) and the secret scan, before a commit |
 | `.githooks/commit-msg` | strips AI attribution from the commit message, rejects any mention of Claude or Anthropic |

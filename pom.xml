@@ -205,6 +205,17 @@
     </plugins>
     <pluginManagement>
       <plugins>
+        <!-- Run by prefix in CI (help:evaluate, versions:set); pinned here so the prefix resolves to one version. -->
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-help-plugin</artifactId>
+          <version>3.6.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>versions-maven-plugin</artifactId>
+          <version>2.26.0</version>
+        </plugin>
         <!-- Maven's built-in lifecycle plugins, pinned to the versions Maven 3.9.16 binds by default. -->
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
@@ -454,6 +465,20 @@
          The signing passphrase comes from MAVEN_GPG_PASSPHRASE (setup-java's gpg-passphrase-env-var). -->
     <profile>
       <id>release</id>
+      <!-- The check job already ran the tests, the static analysis, the coverage and the secret scan, so the release build
+           skips them. Without the tests' coverage file the method scores cannot be read: fast-crap warns and skips the
+           module. cpd.skip is needed beside pmd.skip: it is the switch of the cpd-check execution cpd-tests. -->
+      <properties>
+        <skipTests>true</skipTests>
+        <invoker.skip>true</invoker.skip>
+        <checkstyle.skip>true</checkstyle.skip>
+        <pmd.skip>true</pmd.skip>
+        <cpd.skip>true</cpd.skip>
+        <spotbugs.skip>true</spotbugs.skip>
+        <jacoco.skip>true</jacoco.skip>
+        <gitleaks.skip>true</gitleaks.skip>
+        <fastcrap.missingCoverage>skip</fastcrap.missingCoverage>
+      </properties>
       <build>
         <plugins>
           <plugin>
@@ -504,8 +529,10 @@
             <configuration>
               <publishingServerId>central</publishingServerId>
               <autoPublish>true</autoPublish>
-              <!-- The release job tags only once the version is live on Central. -->
+              <!-- The release job tags only once the version is live on Central. The default wait is 1800 seconds; the
+                   release job's timeout is 60 minutes. -->
               <waitUntil>published</waitUntil>
+              <waitMaxTime>2700</waitMaxTime>
             </configuration>
           </plugin>
         </plugins>

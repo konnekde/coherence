@@ -74,7 +74,22 @@ jobs:
       - name: Smoke-test the CLI jar
         run: java -jar coherence-cli/target/coherence-cli-*-all.jar --help
 
-      # Nothing is uploaded: the bundle that would go to Central is listed and compared to an allowlist.
+  # Runs in parallel with check. Nothing is uploaded: the bundle that would go to Central is listed, its POMs checked for
+  # the Central metadata, and the file list compared to an allowlist.
+  release-dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.13+2'
+          cache: maven
+
       - name: Release dry run
         run: .github/scripts/release-dry-run.sh
 
@@ -82,10 +97,12 @@ jobs:
   # commit is released: published to Maven Central, tagged, given a GitHub release, and its commits opened as a pull request.
   # See .github/scripts/next-version.sh for how the version is worked out.
   release:
-    needs: check
+    needs: [check, release-dry-run]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # waitUntil=published makes the deploy wait until Central has the version live.
+    # The secrets live in the GitHub Environment `release`, whose deployment branch rule allows main only.
+    environment: release
+    # waitUntil=published makes the deploy wait until Central has the version live (waitMaxTime 2700 s in the pom).
     timeout-minutes: 60
     permissions:
       contents: write
@@ -108,7 +125,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.13+2'
-          cache: maven
           server-id: central
           server-username-env-var: CENTRAL_USERNAME
           server-password-env-var: CENTRAL_TOKEN
@@ -126,8 +142,12 @@ jobs:
             exit 1
           fi
 
-      # Published before anything is tagged or pushed: a failed upload leaves the remote as it was,
-      # and a re-run starts over cleanly.
+      # Published before anything is tagged or pushed: a failure before Central has published leaves the remote as it
+      # was, and a re-run starts over. A failure after Central has published (the wait for it times out, the checksum
+      # step fails, git push --atomic is rejected) does not: check the Central Portal deployment first. If it is
+      # PUBLISHED, do not re-run (Central rejects the duplicate version): tag v<version> on the release commit, push
+      # release/v<version> (or run release-pr.sh push locally), then create the GitHub release and open the pull
+      # request by hand. See agents/RELEASE.md.
       - name: Publish to Maven Central
         if: steps.version.outputs.skip != 'true'
         env:
@@ -137,10 +157,9 @@ jobs:
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           mvn -B -ntp versions:set -DnewVersion="$NEXT" -DgenerateBackupPoms=false
-          # The check job ran the tests, the static analysis and the secret scan; without the tests' coverage file the
-          # method scores cannot be read, so methods without coverage are skipped.
-          mvn -B -ntp -P release deploy -DskipTests -Dinvoker.skip=true \
-            -Dcheckstyle.skip -Dpmd.skip -Dspotbugs.skip -Djacoco.skip -Dgitleaks.skip=true -Dfastcrap.missingCoverage=skip
+          # The release profile skips what the check job ran (tests, static analysis, coverage, secret scan); without the
+          # tests' coverage file fast-crap warns and skips the module.
+          mvn -B -ntp -P release deploy
 
       # The -all jar exists only after the publish step built it, so the sums are written here, before the tag and
       # the push.
@@ -148,10 +167,7 @@ jobs:
         if: steps.version.outputs.skip != 'true'
         env:
           NEXT: ${{ steps.version.outputs.next }}
-        run: |
-          mkdir release-files
-          cp "coherence-cli/target/coherence-cli-$NEXT-all.jar" release-files/
-          .github/scripts/release-checksums.sh release-files "$NEXT"
+        run: .github/scripts/release-checksums.sh coherence-cli/target release-files "$NEXT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.version.outputs.skip != 'true'
@@ -181,7 +197,7 @@ jobs:
           NEXT: ${{ steps.version.outputs.next }}
         run: |
           gh release create "v$NEXT" --title "v$NEXT" --generate-notes \
-            --notes "Maven Central: \`tech.konnek.coherence:coherence-maven-plugin:$NEXT\` and \`tech.konnek.coherence:coherence-cli:$NEXT\`. The \`-all\` jar and \`SHA256SUMS\` over it are attached." \
+            --notes "Maven Central: \`tech.konnek.coherence:coherence-maven-plugin:$NEXT\` and \`tech.konnek.coherence:coherence-cli:$NEXT\`. The \`-all\` jar, its GPG signature (\`.asc\`) and \`SHA256SUMS\` over the jar are attached." \
             release-files/*
 
       # Last: when opening fails (say the Actions pull request setting is off), Central, the tag, the branch and the
