@@ -73,4 +73,4 @@
 | `agents/TEST_CONDENSING.md` | testing, refactoring | Writing or reviewing tests; before adding a test method, class or helper |
 | `agents/MUTATION.md` | testing | Running or reading PIT mutation testing (`-Ppitest`); before interpreting any test failure in a PIT run |
 | `agents/PROCESS.md` | process, triaging | Branching, committing, running commands, reviews |
-| `agents/RELEASE.md` | release | Writing commit messages; what CI runs (nothing is released yet) |
+| `agents/RELEASE.md` | release | Cutting a release, writing commit messages |

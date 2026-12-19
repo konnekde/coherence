@@ -45,6 +45,12 @@ jobs:
       - name: Test the commit-msg hook
         run: python3 -m unittest scripts/test_commit_msg_hook.py
 
+      - name: Test the release version, checksum and release pull request scripts
+        run: |
+          .github/scripts/test-next-version.sh
+          .github/scripts/test-release-checksums.sh
+          .github/scripts/test-release-pr.sh
+
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -67,3 +73,123 @@ jobs:
 
       - name: Smoke-test the CLI jar
         run: java -jar coherence-cli/target/coherence-cli-*-all.jar --help
+
+      # Nothing is uploaded: the bundle that would go to Central is listed and compared to an allowlist.
+      - name: Release dry run
+        run: .github/scripts/release-dry-run.sh
+
+  # Every push to main that passes the checks and carries a feat, fix, perf, revert or breaking
+  # commit is released: published to Maven Central, tagged, given a GitHub release, and its commits opened as a pull request.
+  # See .github/scripts/next-version.sh for how the version is worked out.
+  release:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # waitUntil=published makes the deploy wait until Central has the version live.
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Work out the next version
+        id: version
+        run: .github/scripts/next-version.sh
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.version.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: '21.0.13+2'
+          cache: maven
+          server-id: central
+          server-username-env-var: CENTRAL_USERNAME
+          server-password-env-var: CENTRAL_TOKEN
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase-env-var: MAVEN_GPG_PASSPHRASE
+
+      # A commit pushed to main after this run started cannot be released: the release pull request would hold a
+      # version built without it, with Central already published. Stop before publishing instead.
+      - name: Check main is still the commit being released
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          git fetch --no-tags origin main
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::main moved to $(git rev-parse FETCH_HEAD) after this run started on $GITHUB_SHA; nothing was published. Re-run the latest run on main."
+            exit 1
+          fi
+
+      # Published before anything is tagged or pushed: a failed upload leaves the remote as it was,
+      # and a re-run starts over cleanly.
+      - name: Publish to Maven Central
+        if: steps.version.outputs.skip != 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          mvn -B -ntp versions:set -DnewVersion="$NEXT" -DgenerateBackupPoms=false
+          # The check job ran the tests, the static analysis and the secret scan; without the tests' coverage file the
+          # method scores cannot be read, so methods without coverage are skipped.
+          mvn -B -ntp -P release deploy -DskipTests -Dinvoker.skip=true \
+            -Dcheckstyle.skip -Dpmd.skip -Dspotbugs.skip -Djacoco.skip -Dgitleaks.skip=true -Dfastcrap.missingCoverage=skip
+
+      # The -all jar exists only after the publish step built it, so the sums are written here, before the tag and
+      # the push.
+      - name: Checksum the release files
+        if: steps.version.outputs.skip != 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          mkdir release-files
+          cp "coherence-cli/target/coherence-cli-$NEXT-all.jar" release-files/
+          .github/scripts/release-checksums.sh release-files "$NEXT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.version.outputs.skip != 'true'
+        with:
+          name: SHA256SUMS
+          path: release-files/SHA256SUMS
+          if-no-files-found: error
+
+      # main takes no direct push: the release commits go to a branch with the tag, and a pull request merges them.
+      # GH_TOKEN is set on this step, the GitHub release step and the pull request step only; release-pr.sh keeps it
+      # from mvn.
+      - name: Commit the release, tag it and push the release branch
+        if: steps.version.outputs.skip != 'true'
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+          SNAPSHOT: ${{ steps.version.outputs.snapshot }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-pr.sh push "$NEXT" "$SNAPSHOT"
+
+      # When this step fails, Central, the tag and the branch exist: create the GitHub release by hand (gh release create
+      # with the run's SHA256SUMS artifact and the -all jar from Central, checked with sha256sum -c SHA256SUMS before
+      # attaching), then open the pull request by hand. A re-run skips and does neither.
+      - name: Create the GitHub release
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          gh release create "v$NEXT" --title "v$NEXT" --generate-notes \
+            --notes "Maven Central: \`tech.konnek.coherence:coherence-maven-plugin:$NEXT\` and \`tech.konnek.coherence:coherence-cli:$NEXT\`. The \`-all\` jar and \`SHA256SUMS\` over it are attached." \
+            release-files/*
+
+      # Last: when opening fails (say the Actions pull request setting is off), Central, the tag, the branch and the
+      # GitHub release exist; open the pull request by hand, do not re-run.
+      - name: Open the release pull request
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT: ${{ steps.version.outputs.next }}
+          SNAPSHOT: ${{ steps.version.outputs.snapshot }}
+        run: .github/scripts/release-pr.sh open "$NEXT" "$SNAPSHOT"
