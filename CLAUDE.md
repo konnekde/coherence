@@ -38,8 +38,9 @@
 - Every code change MUST include corresponding tests — that's how you know you're finished: a bug fix starts from a test reproducing it; a refactor needs tests green before and after.
 - Match the surrounding code's style, naming, idiom, comment density.
 - Report outcomes as-is: a failing gate with its output, a skipped step by name.
-- Verify locally with targeted tests (`mvn -pl <module> test -Dtest=<Class>`), push, let GitHub Actions run the
-  full `mvn verify` gate, then check the CI run and fix what it reports.
+- Verify locally with targeted tests (`mvn -pl <module> test -Dtest=<Class>`), push to a branch with an open pull
+  request (or to `main`) so GitHub Actions runs the full `mvn verify` gate, then check the CI run and fix what it
+  reports.
 
 **Subagents and reviews.**
 - Brief a subagent with links to the files it needs, not paraphrases. State only what you verified yourself this session.
@@ -56,7 +57,7 @@
 ## Instruction files
 
 - Read a file when its **Read when** applies.
-- `mvn verify` runs every gate locally; GitHub Actions runs the same command on every push and pull request.
+- `mvn verify` runs every gate locally; GitHub Actions runs the same command on every push to `main` and every pull request.
 - `python3 scripts/check-wiki-docs.py` checks the plan files under `wiki/plans/`; the `.githooks/pre-commit`
   hook runs it when `wiki/` changes (activate: `git config core.hooksPath .githooks`, see
   [`agents/PROCESS.md`](agents/PROCESS.md#the-pre-commit-hook)).
@@ -73,4 +74,4 @@
 | `agents/TEST_CONDENSING.md` | testing, refactoring | Writing or reviewing tests; before adding a test method, class or helper |
 | `agents/MUTATION.md` | testing | Running or reading PIT mutation testing (`-Ppitest`); before interpreting any test failure in a PIT run |
 | `agents/PROCESS.md` | process, triaging | Branching, committing, running commands, reviews |
-| `agents/RELEASE.md` | release | Writing commit messages; what CI runs (nothing is released yet) |
+| `agents/RELEASE.md` | release | Cutting a release, writing commit messages; what CI runs; a release run that failed |

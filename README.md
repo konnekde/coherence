@@ -27,13 +27,17 @@ You need JDK 21, Maven and `git` on the `PATH`.
 
 ```sh
 mvn -B -ntp install
-java -jar coherence-cli/target/coherence-cli-0.1.0-SNAPSHOT-all.jar --help
+java -jar coherence-cli/target/coherence-cli-*-all.jar --help
 ```
 
 `install` runs the whole `mvn verify` gate (tests, style and bug checks, coverage, the plugin's integration tests and
 a secret scan with `gitleaks` 8.30.1, which must be on the `PATH`; add `-Dgitleaks.skip=true` to skip the scan). It
-also puts `tech.konnek.coherence:coherence-maven-plugin` in your local Maven repository. Nothing is released to Maven
-Central yet.
+also puts `tech.konnek.coherence:coherence-maven-plugin` in your local Maven repository.
+
+Each release is published to Maven Central as `tech.konnek.coherence:coherence-maven-plugin` and
+`tech.konnek.coherence:coherence-cli`; use the version of the
+[latest release](https://github.com/konnekde/coherence/releases/latest). The release page also carries the
+`coherence-cli-<version>-all.jar`, its GPG signature `.asc` and a `SHA256SUMS` file to check it against.
 
 ## Command line
 
@@ -173,7 +177,7 @@ This `pom.xml` fragment runs Coherence only when you ask for it with `mvn verify
         <plugin>
           <groupId>tech.konnek.coherence</groupId>
           <artifactId>coherence-maven-plugin</artifactId>
-          <version>0.1.0-SNAPSHOT</version>
+          <version>0.1.0</version>
           <executions>
             <execution>
               <id>report</id>
@@ -190,6 +194,8 @@ This `pom.xml` fragment runs Coherence only when you ask for it with `mvn verify
   </profile>
 </profiles>
 ```
+
+The latest version is on [Maven Central](https://central.sonatype.com/artifact/tech.konnek.coherence/coherence-maven-plugin).
 
 Move the `<plugin>` out of the profile to run it on every build. With the plugin in the `pom.xml`, `history` and
 `validate` run by name:

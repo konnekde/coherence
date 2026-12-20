@@ -2,7 +2,7 @@ version: 2
 
 updates:
   # Every uses: stays pinned to a full commit SHA; Dependabot bumps the SHA and its `# vX.Y.Z` comment.
-  # `ci:` marks the commit as a workflow change (see agents/RELEASE.md).
+  # `ci:` is a no-release commit type (see .github/scripts/next-version.sh): these PRs never publish.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -10,7 +10,8 @@ updates:
     commit-message:
       prefix: ci
 
-  # The reactor (root pom.xml and its modules). Nothing is released yet, so `build:` only marks the commit as a pom change.
+  # The reactor (root pom.xml and its modules).
+  # `build:` is a no-release commit type: a bump ships with the next feat or fix release.
   - package-ecosystem: maven
     directory: /
     schedule:

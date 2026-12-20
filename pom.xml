@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>tech.konnek.coherence</groupId>
@@ -10,6 +11,10 @@
   <packaging>pom</packaging>
   <name>coherence (parent)</name>
   <description>Measures where a Java codebase does one job in competing ways, read from git and a profile.</description>
+
+  <!-- url, licenses, developers and scm are what Maven Central requires of every published POM. -->
+  <url>https://github.com/konnekde/coherence</url>
+
   <licenses>
     <license>
       <name>Apache-2.0</name>
@@ -17,6 +22,23 @@
       <distribution>repo</distribution>
     </license>
   </licenses>
+
+  <developers>
+    <developer>
+      <id>konnekde</id>
+      <name>konnekde</name>
+      <email>info@konnek.de</email>
+      <url>https://github.com/konnekde</url>
+    </developer>
+  </developers>
+
+  <scm child.scm.connection.inherit.append.path="false"
+       child.scm.developerConnection.inherit.append.path="false"
+       child.scm.url.inherit.append.path="false">
+    <connection>scm:git:https://github.com/konnekde/coherence.git</connection>
+    <developerConnection>scm:git:git@github.com:konnekde/coherence.git</developerConnection>
+    <url>https://github.com/konnekde/coherence</url>
+  </scm>
 
   <modules>
     <module>coherence-cli</module>
@@ -140,7 +162,7 @@
             <configuration>
               <rules>
                 <banDynamicVersions>
-                  <!-- The modules of this project are SNAPSHOTs until a release sets the version. -->
+                  <!-- The modules of this project are SNAPSHOTs until the release job sets the version. -->
                   <ignores>
                     <ignore>tech.konnek.coherence:*</ignore>
                   </ignores>
@@ -183,6 +205,17 @@
     </plugins>
     <pluginManagement>
       <plugins>
+        <!-- Run by prefix in CI (help:evaluate, versions:set); pinned here so the prefix resolves to one version. -->
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-help-plugin</artifactId>
+          <version>3.6.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>versions-maven-plugin</artifactId>
+          <version>2.26.0</version>
+        </plugin>
         <!-- Maven's built-in lifecycle plugins, pinned to the versions Maven 3.9.16 binds by default. -->
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
@@ -428,6 +461,83 @@
   </build>
 
   <profiles>
+    <!-- Used by the release job: signed sources and Javadoc jars, published to Maven Central.
+         The signing passphrase comes from MAVEN_GPG_PASSPHRASE (setup-java's gpg-passphrase-env-var). -->
+    <profile>
+      <id>release</id>
+      <!-- The check job already ran the tests, the static analysis, the coverage and the secret scan, so the release build
+           skips them. Without the tests' coverage file the method scores cannot be read: fast-crap warns and skips the
+           module. cpd.skip is needed beside pmd.skip: it is the switch of the cpd-check execution cpd-tests. -->
+      <properties>
+        <skipTests>true</skipTests>
+        <invoker.skip>true</invoker.skip>
+        <checkstyle.skip>true</checkstyle.skip>
+        <pmd.skip>true</pmd.skip>
+        <cpd.skip>true</cpd.skip>
+        <spotbugs.skip>true</spotbugs.skip>
+        <jacoco.skip>true</jacoco.skip>
+        <gitleaks.skip>true</gitleaks.skip>
+        <fastcrap.missingCoverage>skip</fastcrap.missingCoverage>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.12.0</version>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>true</autoPublish>
+              <!-- The release job tags only once the version is live on Central. The default wait is 1800 seconds; the
+                   release job's timeout is 60 minutes. -->
+              <waitUntil>published</waitUntil>
+              <waitMaxTime>2700</waitMaxTime>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
     <!-- Mutation testing on demand, no threshold: mvn -Ppitest org.pitest:pitest-maven:mutationCoverage -->
     <profile>
       <id>pitest</id>

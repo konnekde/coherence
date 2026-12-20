@@ -55,16 +55,18 @@
     gates -- don't stop between slices; log the standing approval in the dissent log.
 - **Feature branch: push first, full gates after.**
   - When asked to commit and push on a feature branch, commit and push first, then check the GitHub
-    Actions run, which executes the full `mvn verify`.
+    Actions run, which executes the full `mvn verify`. CI triggers only on a push to `main`, on a pull
+    request and on `workflow_dispatch`: a branch push runs it only when the branch has an open pull request.
   - Gating the push on a full local `mvn verify` applies only to `main`.
 - **"Was removed at one point" means search the history.** Use `git log -S` and `git log --follow`,
   never just the branch diff. "Not in the diff" is not "was never there".
 - **Run the quality gates locally before committing Java changes** -- at minimum the tests of the
   module you touched (`mvn -pl <module> test`); the full gate is `mvn verify`, which is what CI runs.
 - **Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)**.
-  - A breaking change (`type!:` or a `BREAKING CHANGE:` footer) needs the user's explicit confirmation
-    first.
-  - The prefixes: [`RELEASE.md`](RELEASE.md). Nothing is released yet.
+  - A breaking change (`type!:` or a `BREAKING CHANGE:` footer) is a major release and needs the
+    user's explicit confirmation first; every push to `main` with a `feat`, `fix`, `perf` or `revert`
+    commit is released to Maven Central.
+  - Full type-to-version mapping: [`RELEASE.md`](RELEASE.md).
 
 ### The pre-commit hook
 
