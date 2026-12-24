@@ -10,11 +10,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class GitRepositoryTest {
+
+    private static final Instant PINNED = Instant.parse("2026-12-17T00:00:00Z");
 
     @TempDir
     Path dir;
@@ -147,17 +150,28 @@ class GitRepositoryTest {
         final List<ChangeUnit> units = git.changeUnits(git.resolve("HEAD"));
 
         assertEquals(List.of(
-                new ChangeUnit(1, new Commit(repository, shaA), "A",
+                new ChangeUnit(1, new Commit(repository, shaA), PINNED, "A",
                         List.of(new FileChange("a.txt", null, 1, 0, false))),
-                new ChangeUnit(2, new Commit(repository, shaB), "B",
+                new ChangeUnit(2, new Commit(repository, shaB), PINNED, "B",
                         List.of(new FileChange("a.txt", null, 2, 0, false), new FileChange("b.txt", null, 1, 0, false),
                                 new FileChange("bin.dat", null, 0, 0, true))),
-                new ChangeUnit(3, new Commit(repository, shaC), "C",
+                new ChangeUnit(3, new Commit(repository, shaC), PINNED, "C",
                         List.of(new FileChange("aa.txt", "a.txt", 0, 0, false))),
-                new ChangeUnit(4, new Commit(repository, shaMerge), "merge side",
+                new ChangeUnit(4, new Commit(repository, shaMerge), PINNED, "merge side",
                         List.of(new FileChange("c.txt", null, 1, 0, false),
                                 new FileChange("d.txt", null, 2, 0, false)))),
                 units);
+    }
+
+    @ParameterizedTest(name = "a change committed at {0} carries that date")
+    @ValueSource(strings = {"2026-03-09T10:00:00Z", "2040-01-01T00:00:00Z"})
+    void a_change_unit_carries_the_committer_date_not_the_author_date(String committed) {
+        final GitRepository git = FixtureRepo.init(dir).write("a.txt", "one\n")
+                .commit("committed later than it was authored", Instant.parse(committed)).repository();
+
+        final List<ChangeUnit> units = git.changeUnits(git.resolve("HEAD"));
+
+        assertEquals(List.of(Instant.parse(committed)), units.stream().map(ChangeUnit::committed).toList());
     }
 
     @Test

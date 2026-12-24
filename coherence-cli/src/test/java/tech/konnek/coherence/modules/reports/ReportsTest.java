@@ -1,7 +1,8 @@
 package tech.konnek.coherence.modules.reports;
 
 import tech.konnek.coherence.*;
-import tech.konnek.coherence.modules.change.SpreadWindow;
+import tech.konnek.coherence.modules.change.*;
+import tech.konnek.coherence.modules.change.Period;
 import tech.konnek.coherence.modules.check.*;
 import tech.konnek.coherence.modules.history.*;
 import tech.konnek.coherence.modules.measure.*;
@@ -10,6 +11,7 @@ import tech.konnek.coherence.modules.snapshot.SkippedFile;
 import tech.konnek.coherence.modules.validation.ValidationResult;
 
 import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -20,7 +22,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
-import java.util.function.BiConsumer;
+import java.util.function.*;
 import java.util.regex.*;
 import java.util.stream.*;
 
@@ -494,9 +496,45 @@ class ReportsTest {
                     migration(3, BILLING, "json", "jsonp", MigrationState.OPEN, null, 35.0, 45.0),
                     migration(5, BILLING, "json", "jsonp", MigrationState.OPEN, null, 35.0, 45.0)),
             List.of(new Birth(HistoryFixtures.ORDERS, "database", "jpa", 2100, InMemoryGitRepository.commit(2100))),
-            List.of(new SpreadWindow(3301, 3400, 1, 3, 4210, false, 0),
-                    new SpreadWindow(3401, 3500, null, null, 0, false, 0),
-                    new SpreadWindow(3901, 3964, 3, 7, 6880, true, 1)));
+            List.of(new SpreadWindow(3301, 3400, null, 1, 3, 4210, false, 0),
+                    new SpreadWindow(3401, 3500, null, null, null, 0, false, 0),
+                    new SpreadWindow(3901, 3964, null, 3, 7, 6880, true, 1)));
+
+    private static final HistoryResult WEEKLY = HistoryFixtures.history(new Sampling.ByPeriod(Period.WEEK),
+            List.of(HistoryFixtures.labelled(HistoryFixtures.failed(3, "git failed: git ls-tree: fatal: bad object"),
+                            "2026-W10"),
+                    HistoryFixtures.labelled(HistoryFixtures.ok(7, true, 1.62, 0.71, MeasuredComponents.component(
+                            HistoryFixtures.ORDERS, 1000, 4.0)), "2026-W12")),
+            List.of(), List.of(),
+            List.of(new SpreadWindow(1, 3, "2026-W10", 1, 3, 4210, false, 0),
+                    new SpreadWindow(4, 7, "2026-W12", 3, 7, 6880, true, 1)));
+
+    private static List<String> periodsOf(JsonNode array) {
+        return StreamSupport.stream(array.spliterator(), false).map(entry -> entry.path("period").asText()).toList();
+    }
+
+    @Test
+    void a_history_by_week_writes_its_period_at_the_top_and_on_each_sample_and_window() throws IOException {
+        reports.write(WEEKLY, out);
+
+        final JsonNode json = new ObjectMapper().readTree(out.resolve("history.json").toFile());
+        assertEquals("week", json.path("period").asText());
+        assertEquals(List.of("2026-W10", "2026-W12"), periodsOf(json.path("samples")));
+        assertEquals(List.of("2026-W10", "2026-W12"), periodsOf(json.path("change_spread")));
+        assertFalse(json.has("every"));
+        assertFalse(json.has("window"));
+    }
+
+    @Test
+    void a_history_by_changes_writes_every_and_window_at_the_top_and_no_period_anywhere() throws IOException {
+        reports.write(STALLED_SHOP, out);
+
+        final String text = Files.readString(out.resolve("history.json"));
+        final JsonNode json = new ObjectMapper().readTree(text);
+        assertEquals(100, json.path("every").asInt());
+        assertEquals(100, json.path("window").asInt());
+        assertFalse(text.contains("\"period\""), text);
+    }
 
     @Test
     void the_stalled_switch_is_listed_in_the_golden_history_html_with_its_change_its_share_and_its_patiences()
@@ -504,6 +542,54 @@ class ReportsTest {
         reports.write(STALLED_SHOP, out);
 
         assertEquals(GoldenFile.read("history.html"), Files.readString(out.resolve("history.html")));
+    }
+
+    @Test
+    void by_week_history_html_reads_the_period_where_it_read_the_change_and_sorts_a_period_by_its_last_change()
+            throws IOException {
+        reports.write(WEEKLY, out);
+
+        final String page = Files.readString(out.resolve("history.html"));
+        assertTrue(page.contains(head("Score", "2026-W10", "2026-W12")), page);
+        assertTrue(page.contains(head("Period", "Median", "p90", "Churn", "Outliers")), page);
+        assertTrue(page.contains(tr(keyed("3", "2026-W10"), num("1"), num("3"), keyed("4210", "4,210"), num("0"))),
+                page);
+        assertTrue(page.contains(tr(keyed("7", "2026-W12"), num("3"), num("7"), keyed("6880", "6,880"),
+                keyed("1", "1 (partial)"))), page);
+        assertTrue(page.contains("<li>2026-W10 (change 3): failed: git failed: git ls-tree: fatal: bad object</li>"),
+                page);
+    }
+
+    static Stream<Arguments> the_header_list_says_how_the_history_was_sampled() {
+        return Stream.of(
+                arguments(new Sampling.ByPeriod(Period.DAY), "<li>sampled: the last change of every day</li>"),
+                arguments(new Sampling.ByPeriod(Period.WEEK), "<li>sampled: the last change of every week</li>"),
+                arguments(new Sampling.ByPeriod(Period.MONTH), "<li>sampled: the last change of every month</li>"),
+                arguments(new Sampling.EveryChanges(50, 10), "<li>sampled: every 50 changes</li>"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void the_header_list_says_how_the_history_was_sampled(Sampling sampling, String line) throws IOException {
+        reports.write(HistoryFixtures.history(sampling, List.of(), List.of(), List.of(), List.of()), out);
+
+        assertTrue(Files.readString(out.resolve("history.html")).contains(
+                "<li>profile hash: %s</li>\n%s\n</ul>".formatted(Profiles.HASH, line)));
+    }
+
+    @Test
+    void a_history_without_a_recorded_sampling_has_no_sampled_line() throws IOException {
+        reports.write(HistoryFixtures.history(null, List.of(), List.of(), List.of(), List.of()), out);
+
+        assertFalse(Files.readString(out.resolve("history.html")).contains("sampled:"));
+    }
+
+    @Test
+    void by_week_a_stalled_switch_still_reads_stalled_since_the_change_number() throws IOException {
+        reports.write(HistoryFixtures.history(new Sampling.ByPeriod(Period.WEEK), WEEKLY.samples(),
+                STALLED_SHOP.migrations(), List.of(), List.of()), out);
+
+        assertTrue(Files.readString(out.resolve("history.html")).contains("stalled since change #2100"));
     }
 
     @Test
@@ -559,10 +645,95 @@ class ReportsTest {
     }
 
     @Test
+    void a_history_without_a_recorded_sampling_writes_neither_period_nor_every_nor_window() throws IOException {
+        reports.write(HistoryFixtures.history(null, List.of(), List.of(), List.of(), List.of()), out);
+
+        final JsonNode json = new ObjectMapper().readTree(out.resolve("history.json").toFile());
+        assertEquals(List.of(false, false, false), Stream.of("period", "every", "window").map(json::has).toList());
+    }
+
+    @Test
     void a_history_that_was_written_is_read_back_as_the_history_it_was() {
         reports.write(STALLED_SHOP, out);
 
         assertEquals(STALLED_SHOP, reports.readHistory(out.resolve("history.json")));
+    }
+
+    @Test
+    void a_history_by_week_that_was_written_is_read_back_as_the_history_it_was() {
+        reports.write(WEEKLY, out);
+
+        assertEquals(WEEKLY, reports.readHistory(out.resolve("history.json")));
+    }
+
+    private ObjectNode writtenHistory(HistoryResult history) throws IOException {
+        reports.write(history, out);
+        return (ObjectNode) new ObjectMapper().readTree(out.resolve("history.json").toFile());
+    }
+
+    private HistoryResult readAfter(ObjectNode json) throws IOException {
+        Files.writeString(out.resolve("history.json"), json.toString());
+        return reports.readHistory(out.resolve("history.json"));
+    }
+
+    private ReportException refusedAfter(ObjectNode json) throws IOException {
+        Files.writeString(out.resolve("history.json"), json.toString());
+        return assertThrows(ReportException.class, () -> reports.readHistory(out.resolve("history.json")));
+    }
+
+    @Test
+    void a_file_with_neither_period_nor_every_and_window_or_with_a_null_period_reads_with_no_sampling()
+            throws IOException {
+        final HistoryResult unsampled = HistoryFixtures.history(null, WEEKLY.samples().stream()
+                .map(sample -> HistoryFixtures.labelled(sample, null)).toList(), List.of(), List.of(), List.of());
+        reports.write(unsampled, out);
+
+        assertEquals(unsampled, reports.readHistory(out.resolve("history.json")));
+        assertEquals(unsampled, readAfter(writtenHistory(unsampled).putNull("period")));
+    }
+
+    @Test
+    void a_file_that_names_an_unknown_period_is_refused() throws IOException {
+        final ReportException refusal = refusedAfter(writtenHistory(WEEKLY).put("period", "weekly"));
+
+        assertEquals(out.resolve("history.json") + " names an unknown period: weekly", refusal.getMessage());
+        assertEquals("run history again with the same tool version", refusal.next());
+    }
+
+    private static Arguments spoilt(String label, Consumer<ObjectNode> spoil) {
+        return arguments(label, spoil);
+    }
+
+    static Stream<Arguments> a_file_with_an_every_or_a_window_that_cannot_be_trusted_is_refused() {
+        return Stream.of(
+                spoilt("every without window", json -> json.remove("window")),
+                spoilt("window without every", json -> json.remove("every")),
+                spoilt("every of 0", json -> json.put("every", 0)),
+                spoilt("window of 0", json -> json.put("window", 0)),
+                spoilt("every of 1.5", json -> json.put("every", 1.5)),
+                spoilt("every as text", json -> json.put("every", "100")),
+                spoilt("every as true", json -> json.put("every", true)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void a_file_with_an_every_or_a_window_that_cannot_be_trusted_is_refused(String label, Consumer<ObjectNode> spoil)
+            throws IOException {
+        final ObjectNode json = writtenHistory(STALLED_SHOP);
+        spoil.accept(json);
+
+        final ReportException refusal = refusedAfter(json);
+
+        assertEquals(out.resolve("history.json") + " has an invalid every or window", refusal.getMessage());
+        assertEquals("run history again with the same tool version", refusal.next());
+    }
+
+    @Test
+    void a_file_that_names_both_a_period_and_every_is_refused() throws IOException {
+        final ReportException refusal = refusedAfter(writtenHistory(STALLED_SHOP).put("period", "week"));
+
+        assertEquals(out.resolve("history.json") + " names both a period and every/window", refusal.getMessage());
+        assertEquals("run history again with the same tool version", refusal.next());
     }
 
     @Test
@@ -594,7 +765,8 @@ class ReportsTest {
             throws IOException {
         final List<Integer> medians = List.of(1, 1, 2, 2, 3, 3);
         final List<SpreadWindow> spread = IntStream.range(0, medians.size()).mapToObj(index -> new SpreadWindow(
-                index * 100 + 1, index * 100 + 100, medians.get(index), medians.get(index), 10, false, 0)).toList();
+                index * 100 + 1, index * 100 + 100, null, medians.get(index), medians.get(index), 10, false, 0))
+                .toList();
 
         reports.write(HistoryFixtures.history(List.of(), List.of(), List.of(), spread), out);
 

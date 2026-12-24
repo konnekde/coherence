@@ -456,6 +456,126 @@ class CommandRunTest {
                 .map(window -> window.path("from_ordinal").asInt() + "-" + window.path("to_ordinal").asInt()).toList());
     }
 
+    private static final Instant[] FOUR_CHANGES_IN_TWO_WEEKS = Stream.of("2026-03-02", "2026-03-04", "2026-03-17",
+            "2026-03-18").map(day -> Instant.parse(day + "T10:00:00Z")).toArray(Instant[]::new);
+
+    private List<String> sampleLabels() throws IOException {
+        return StreamSupport.stream(new ObjectMapper().readTree(reports().resolve("history.json").toFile())
+                .path("samples").spliterator(), false).map(sample -> sample.path("period").asText()).toList();
+    }
+
+    @Test
+    void history_by_week_writes_one_sample_for_each_week_that_has_a_change() throws IOException {
+        new ShopChanges(FixtureRepo.init(repoDir)).changesOn(FOUR_CHANGES_IN_TWO_WEEKS);
+
+        final int exitCode = history(profile(ProfileFixtures.MINIMAL), "--period", "week");
+
+        assertEquals(0, exitCode, stderr());
+        assertEquals(List.of("2026-W10", "2026-W12"), sampleLabels());
+    }
+
+    private void assertRefused(int exitCode, String cause, String next) {
+        assertEquals(2, exitCode);
+        assertEquals("cause: %s\nnext: %s\n".formatted(cause, next), stderr());
+        assertEquals("", stdout());
+        assertFalse(Files.exists(reports()));
+    }
+
+    @ParameterizedTest(name = "--period \"{0}\"")
+    @ValueSource(strings = {"weekly", "Week", "WEEK", "", " week"})
+    void history_refuses_a_period_that_is_not_day_week_or_month(String period) throws IOException {
+        new ShopChanges(FixtureRepo.init(repoDir)).changes(2);
+
+        assertRefused(history(profile(ProfileFixtures.MINIMAL), "--period", period),
+                "option --period must be day, week or month", "pass --period day, week or month");
+    }
+
+    private static final String COMBINED = "option --period cannot be combined with --every or --window";
+
+    private static final String COMBINED_NEXT = "pass --period alone, or --every and --window";
+
+    @ParameterizedTest(name = "--period week {0} {1}")
+    @CsvSource({"--every,50", "--window,50", "--every,100"})
+    void history_refuses_a_period_together_with_every_or_window_even_when_it_is_the_default(String option,
+                                                                                           String number)
+            throws IOException {
+        new ShopChanges(FixtureRepo.init(repoDir)).changes(2);
+
+        assertRefused(history(profile(ProfileFixtures.MINIMAL), "--period", "week", option, number), COMBINED,
+                COMBINED_NEXT);
+    }
+
+    @Test
+    void history_checks_the_period_before_the_combination_and_the_combination_before_the_numbers()
+            throws IOException {
+        new ShopChanges(FixtureRepo.init(repoDir)).changes(2);
+        final Path profile = profile(ProfileFixtures.MINIMAL);
+
+        assertRefused(history(profile, "--period", "weekly", "--every", "50"),
+                "option --period must be day, week or month", "pass --period day, week or month");
+        err.reset();
+        assertRefused(history(profile, "--period", "week", "--every", "0"), COMBINED, COMBINED_NEXT);
+    }
+
+    @Test
+    void history_refuses_the_period_given_twice_like_any_option_given_twice() throws IOException {
+        new ShopChanges(FixtureRepo.init(repoDir)).changes(2);
+
+        final int exitCode = history(profile(ProfileFixtures.MINIMAL), "--period", "week", "--period", "day");
+
+        assertEquals(2, exitCode);
+        assertTrue(stderr().endsWith("next: run --help to list the options\n"), stderr());
+        assertEquals("", stdout());
+        assertFalse(Files.exists(reports()));
+    }
+
+    @Test
+    void history_of_a_shallow_clone_by_week_warns_and_samples_each_week_it_sees() throws IOException {
+        final Instant[] eightChanges = Stream.of("2026-03-02", "2026-03-03", "2026-03-09", "2026-03-10", "2026-03-16",
+                "2026-03-17", "2026-03-23", "2026-03-24").map(day -> Instant.parse(day + "T10:00:00Z"))
+                .toArray(Instant[]::new);
+        new ShopChanges(FixtureRepo.init(Files.createDirectory(workDir.resolve("origin")))).changesOn(eightChanges)
+                .repo().shallowClone(repoDir, 5);
+
+        final int exitCode = history(profile(ProfileFixtures.MINIMAL), "--period", "week");
+
+        assertEquals(0, exitCode, stderr());
+        assertEquals("warning: shallow clone; history sees only the last 5 changes\n", stderr());
+        assertEquals(List.of("2026-W11", "2026-W12", "2026-W13"), sampleLabels());
+    }
+
+    @Test
+    void history_without_period_every_or_window_samples_every_100_changes_and_reads_windows_of_100()
+            throws IOException {
+        new ShopChanges(FixtureRepo.init(repoDir)).changes(101);
+
+        final int exitCode = history(profile(ProfileFixtures.MINIMAL));
+
+        assertEquals(0, exitCode, stderr());
+        final JsonNode json = new ObjectMapper().readTree(reports().resolve("history.json").toFile());
+        assertEquals(List.of(100, 101), StreamSupport.stream(json.path("samples").spliterator(), false)
+                .map(sample -> sample.path("ordinal").asInt()).toList());
+        assertEquals(List.of(100, 101), StreamSupport.stream(json.path("change_spread").spliterator(), false)
+                .map(window -> window.path("to_ordinal").asInt()).toList());
+    }
+
+    @Test
+    void history_help_names_the_period_and_the_default_of_every_and_window() {
+        assertEquals(0, run("history", "--help"), stderr());
+
+        final String help = withoutSpaces(stdout());
+        Stream.of("Measures every N-th change of the main line, or the last change of every day, week or month, and "
+                        + "writes history.json and history.html.",
+                "--period=<period> Measure the last change of every day, week or month instead.",
+                "--every=<every> Measure every N-th change of the main line (default 100).",
+                "--window=<window> Read the change spread over windows of N changes (default 100).")
+                .forEach(line -> assertTrue(help.contains(withoutSpaces(line)), help));
+    }
+
+    private static String withoutSpaces(String text) {
+        return text.replaceAll("\\s+", "");
+    }
+
     @Test
     void history_of_a_shallow_clone_warns_on_stderr_with_the_number_of_changes_it_sees() throws IOException {
         new ShopChanges(FixtureRepo.init(Files.createDirectory(workDir.resolve("origin")))).changes(8).repo()
@@ -567,6 +687,29 @@ class CommandRunTest {
         assertEquals(3, exitCode, stderr());
         assertTrue(stderr().startsWith("cause: git failed: " + failing + " -C " + repoDir + " log"), stderr());
         assertTrue(stderr().endsWith(": fatal: bad log\nnext: check the repository with git fsck\n"), stderr());
+        assertFalse(Files.exists(reports()));
+    }
+
+    @Test
+    void history_exits_1_and_writes_nothing_when_git_prints_a_commit_time_that_is_not_a_number() throws IOException {
+        new ShopChanges(FixtureRepo.init(repoDir)).changes(3);
+        final Path odd = Files.writeString(workDir.resolve("odd-time-git"), """
+                #!/bin/sh
+                for argument in "$@"; do
+                  if [ "$argument" = log ]; then printf '\\001%040d\\002soon\\002subject\\000' 0; exit 0; fi
+                done
+                exec git "$@"
+                """);
+        assertTrue(odd.toFile().setExecutable(true));
+
+        final int exitCode = history(new Environment(odd.toString(), false, CLOCK, new CancelSignal()),
+                profile(ProfileFixtures.MINIMAL));
+
+        assertEquals(1, exitCode, stderr());
+        assertTrue(stderr().startsWith("cause: cannot read the output of " + odd + " -C " + repoDir + " log"),
+                stderr());
+        assertTrue(stderr().endsWith("\nnext: check that the git on the PATH is a regular git\n"), stderr());
+        assertEquals("", stdout());
         assertFalse(Files.exists(reports()));
     }
 

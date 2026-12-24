@@ -8,22 +8,21 @@ import java.util.*;
 /**
  * What one run of a goal is told: where the profile is, where the report files go, whether to skip, whether
  * unreadable files above the limit fail the build, the maxima the pom overrides (by measure key, a number or
- * {@code off}), the score mode it overrides ({@code worst} or {@code mean}; null when it does not) and the step at
- * which a history is sampled, the number of changes in a window of its change spread and the history file to read
- * (null: {@code history.json} in the output folder).
+ * {@code off}), the score mode it overrides ({@code worst} or {@code mean}; null when it does not), the step at
+ * which a history is sampled, the number of changes in a window of its change spread, the period ({@code day},
+ * {@code week} or {@code month}) it is sampled by instead (each null when the pom does not set it) and the history
+ * file to read (null: {@code history.json} in the output folder).
  */
 record PluginSettings(Path profile, Path outputDirectory, boolean skip, boolean strict, Map<String, String> maxima,
-                      String score, int every, int window, Path historyFile) {
-
-    static final String DEFAULT_CHANGES_TEXT = "100";
-
-    static final int DEFAULT_CHANGES = Integer.parseInt(DEFAULT_CHANGES_TEXT);
+                      String score, Integer every, Integer window, String period, Path historyFile) {
 
     static final String STRICT_PARAMETER = "coherence.strict";
 
     static final String EVERY_PARAMETER = "coherence.every";
 
     static final String WINDOW_PARAMETER = "coherence.window";
+
+    static final String PERIOD_PARAMETER = "coherence.period";
 
     PluginSettings {
         maxima = Map.copyOf(maxima);
@@ -33,7 +32,7 @@ record PluginSettings(Path profile, Path outputDirectory, boolean skip, boolean 
     /** The settings of a goal that neither samples a history nor reads one. */
     PluginSettings(Path profile, Path outputDirectory, boolean skip, boolean strict, Map<String, String> maxima,
                    String score) {
-        this(profile, outputDirectory, skip, strict, maxima, score, DEFAULT_CHANGES, DEFAULT_CHANGES, null);
+        this(profile, outputDirectory, skip, strict, maxima, score, null, null, null, null);
     }
 
     static final String ENTROPY_PARAMETER = "coherence.maxNormalizedEntropy";

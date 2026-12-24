@@ -17,7 +17,8 @@ class SpreadWindowTest {
 
     /** The change with this ordinal edits one main source of 1 line in each of these components. */
     private static ChangeUnit change(int ordinal, String... components) {
-        return new ChangeUnit(ordinal, InMemoryGitRepository.commit(ordinal), "change " + ordinal,
+        return new ChangeUnit(ordinal, InMemoryGitRepository.commit(ordinal), InMemoryGitRepository.COMMITTED,
+                "change " + ordinal,
                 Arrays.stream(components).map(component -> new FileChange(
                         "src/main/java/com/acme/shop/modules/%s/T.java".formatted(component), null, 1, 0, false))
                         .toList());
@@ -45,12 +46,13 @@ class SpreadWindowTest {
         final FileChange testFile = new FileChange("src/test/java/com/acme/shop/modules/a/ATest.java", null, 9, 9,
                 false);
         final List<ChangeUnit> units = IntStream.rangeClosed(1, 20).mapToObj(ordinal -> ordinal == 1
-                ? change(ordinal, "a") : new ChangeUnit(ordinal, InMemoryGitRepository.commit(ordinal), "test",
+                ? change(ordinal, "a") : new ChangeUnit(ordinal, InMemoryGitRepository.commit(ordinal),
+                        InMemoryGitRepository.COMMITTED, "test",
                         List.of(testFile))).toList();
 
         final SpreadWindow second = windows(units, 10).get(1);
 
-        assertEquals(new SpreadWindow(11, 20, null, null, 0, false, 0), second);
+        assertEquals(new SpreadWindow(11, 20, null, null, null, 0, false, 0), second);
     }
 
     @Test

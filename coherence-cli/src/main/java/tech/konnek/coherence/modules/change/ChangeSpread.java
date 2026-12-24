@@ -12,4 +12,7 @@ public interface ChangeSpread {
 
     /** The spread of {@code units} in tumbling windows of {@code window} ordinals, oldest first. */
     List<SpreadWindow> windows(List<ChangeUnit> units, Profile profile, int window);
+
+    /** One window per group of {@link Period#groups}, in that order. */
+    List<SpreadWindow> windows(List<ChangeUnit> units, Profile profile, Period period);
 }

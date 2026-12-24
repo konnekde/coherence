@@ -2,18 +2,20 @@ package tech.konnek.coherence.modules.git.internal;
 
 import tech.konnek.coherence.modules.git.*;
 
+import java.time.Instant;
 import java.util.*;
 
 /**
  * Reads the output of {@code git log --first-parent -m --numstat -M -z} with the format
- * {@code %x01%H%x02%s}: every change starts with a mark, its sha, a second mark and its subject, ends the header
- * with a NUL and lists one {@code added TAB deleted TAB path} entry per file, a renamed file as
+ * {@code %x01%H%x02%ct%x02%s}: every change starts with a mark, its sha, a second mark, its committer time in
+ * seconds since the epoch, a second mark and its subject, ends the header with a NUL and lists one
+ * {@code added TAB deleted TAB path} entry per file, a renamed file as
  * {@code added TAB deleted TAB NUL old NUL new}.
  */
 final class LogParser {
 
     /** The format that {@link #parse} reads. */
-    static final String FORMAT = "--format=%x01%H%x02%s";
+    static final String FORMAT = "--format=%x01%H%x02%ct%x02%s";
 
     private static final String CHANGE_MARK = "\u0001";
 
@@ -45,7 +47,7 @@ final class LogParser {
 
     private static ChangeUnit unit(String repository, int ordinal, String change) {
         final int headerEnd = change.indexOf(NUL);
-        final String[] header = change.substring(0, headerEnd).split(SUBJECT_MARK, 2);
+        final String[] header = change.substring(0, headerEnd).split(SUBJECT_MARK, 3);
         final String entries = change.substring(headerEnd + 1).stripLeading();
         final Iterator<String> tokens = entries.isEmpty() ? Collections.emptyIterator()
                 : Arrays.asList(entries.split(NUL)).iterator();
@@ -59,7 +61,8 @@ final class LogParser {
                 files.add(fileChange(counts, counts[2], null));
             }
         }
-        return new ChangeUnit(ordinal, new Commit(repository, header[0]), header[1], files);
+        return new ChangeUnit(ordinal, new Commit(repository, header[0]),
+                Instant.ofEpochSecond(Long.parseLong(header[1])), header[2], files);
     }
 
     private static FileChange fileChange(String[] counts, String path, String oldPath) {

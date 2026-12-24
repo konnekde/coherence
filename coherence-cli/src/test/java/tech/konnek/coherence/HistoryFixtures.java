@@ -20,18 +20,18 @@ public final class HistoryFixtures {
     public static Sample ok(int ordinal, boolean reliable, double worst, double mean, ComponentMeasures... components) {
         final List<ComponentScore> scores = Arrays.stream(components)
                 .map(component -> new ComponentScore(component.name(), worst, "normalized_entropy")).toList();
-        return new Sample(ordinal, InMemoryGitRepository.commit(ordinal), SampleStatus.OK, null, reliable,
+        return new Sample(ordinal, InMemoryGitRepository.commit(ordinal), null, SampleStatus.OK, null, reliable,
                 new ProjectScore(ScoreMode.WORST, worst, worst, ORDERS, "normalized_entropy", mean, scores),
                 List.of(components));
     }
 
     public static Sample empty(int ordinal) {
-        return new Sample(ordinal, InMemoryGitRepository.commit(ordinal), SampleStatus.EMPTY, null, null, null,
+        return new Sample(ordinal, InMemoryGitRepository.commit(ordinal), null, SampleStatus.EMPTY, null, null, null,
                 List.of());
     }
 
     public static Sample failed(int ordinal, String reason) {
-        return new Sample(ordinal, InMemoryGitRepository.commit(ordinal), SampleStatus.FAILED, reason, null, null,
+        return new Sample(ordinal, InMemoryGitRepository.commit(ordinal), null, SampleStatus.FAILED, reason, null, null,
                 List.of());
     }
 
@@ -41,7 +41,20 @@ public final class HistoryFixtures {
 
     public static HistoryResult history(List<Sample> samples, List<Migration> migrations, List<Birth> births,
                                         List<SpreadWindow> spread) {
-        return new HistoryResult(InMemorySourceTree.REPOSITORY, Profiles.HASH, false, samples, migrations, births,
-                spread);
+        return history(new Sampling.EveryChanges(Sampling.EveryChanges.DEFAULT_CHANGES,
+                Sampling.EveryChanges.DEFAULT_CHANGES), samples, migrations, births, spread);
+    }
+
+    /** A history that says it was sampled this way; null for a file written before the sampling was recorded. */
+    public static HistoryResult history(Sampling sampling, List<Sample> samples, List<Migration> migrations,
+                                        List<Birth> births, List<SpreadWindow> spread) {
+        return new HistoryResult(InMemorySourceTree.REPOSITORY, Profiles.HASH, false, sampling, samples, migrations,
+                births, spread);
+    }
+
+    /** The sample, labelled with the period it stands for. */
+    public static Sample labelled(Sample sample, String period) {
+        return new Sample(sample.ordinal(), sample.commit(), period, sample.status(), sample.reason(),
+                sample.reliable(), sample.score(), sample.components());
     }
 }

@@ -33,7 +33,8 @@ public final class ValidationShop {
         final List<FileChange> files = new ArrayList<>();
         files.add(new FileChange(path(component), null, added, 0, false));
         Arrays.stream(alsoTouching).forEach(other -> files.add(new FileChange(path(other), null, 1, 0, false)));
-        units.add(new ChangeUnit(units.size() + 1, InMemoryGitRepository.commit(units.size() + 1), subject, files));
+        units.add(new ChangeUnit(units.size() + 1, InMemoryGitRepository.commit(units.size() + 1),
+                InMemoryGitRepository.COMMITTED, subject, files));
         return this;
     }
 

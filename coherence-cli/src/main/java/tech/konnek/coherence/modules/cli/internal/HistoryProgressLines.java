@@ -1,7 +1,7 @@
 package tech.konnek.coherence.modules.cli.internal;
 
 import tech.konnek.coherence.modules.git.ChangeUnit;
-import tech.konnek.coherence.modules.history.HistoryProgress;
+import tech.konnek.coherence.modules.history.*;
 import tech.konnek.coherence.utils.Progress;
 
 import java.io.PrintStream;
@@ -21,7 +21,7 @@ final class HistoryProgressLines implements HistoryProgress {
 
     private final CancelSignal cancel;
 
-    private final int every;
+    private final Sampling sampling;
 
     private String line;
 
@@ -29,24 +29,24 @@ final class HistoryProgressLines implements HistoryProgress {
 
     private long begun;
 
-    HistoryProgressLines(PrintStream target, Clock clock, CancelSignal cancel, int every) {
+    HistoryProgressLines(PrintStream target, Clock clock, CancelSignal cancel, Sampling sampling) {
         this.target = target;
         this.clock = clock;
         this.cancel = cancel;
-        this.every = every;
+        this.sampling = sampling;
     }
 
     @Override
-    public Progress sample(int index, int total, ChangeUnit unit) {
+    public Progress sample(int index, int total, ChangeUnit unit, String period) {
         cancel.check();
         finish();
         if (index == 1) {
-            target.println(total + " samples, every " + every + " changes");
+            target.println(new HistoryHeader(total, sampling));
         }
         final String counter = "[" + index + "/" + total + "]";
         final int width = ("[" + total + "/" + total + "]").length();
-        line = String.format(Locale.ROOT, "%-" + width + "s %s (change #%d)", counter,
-                unit.commit().sha().substring(0, SHORT_SHA), unit.ordinal());
+        line = String.format(Locale.ROOT, "%-" + width + "s %s (change #%d%s)", counter,
+                unit.commit().sha().substring(0, SHORT_SHA), unit.ordinal(), period == null ? "" : ", " + period);
         phase = "read";
         begun = clock.millis();
         return next -> {

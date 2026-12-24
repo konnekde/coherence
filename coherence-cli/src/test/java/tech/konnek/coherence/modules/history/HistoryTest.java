@@ -1,23 +1,34 @@
 package tech.konnek.coherence.modules.history;
 
 import tech.konnek.coherence.*;
+import tech.konnek.coherence.modules.change.*;
 import tech.konnek.coherence.modules.git.*;
 import tech.konnek.coherence.modules.measure.MeasureFactory;
+import tech.konnek.coherence.utils.Progress;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.*;
 
 import java.io.IOException;
 import java.nio.file.*;
+import java.time.Instant;
 import java.util.*;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class HistoryTest {
 
     private static final String PACKAGE = "com.acme.shop.modules.orders";
+
+    private static final Instant WEEK_10 = Instant.parse("2026-03-02T10:00:00Z");
+
+    private static final Instant WEEK_11 = Instant.parse("2026-03-09T10:00:00Z");
+
+    private static final Instant WEEK_12 = Instant.parse("2026-03-17T10:00:00Z");
 
     @TempDir
     Path dir;
@@ -36,9 +47,13 @@ class HistoryTest {
         return repo.git("rev-list", "--first-parent", "--reverse", "HEAD").lines().toList();
     }
 
+    private static HistoryOptions everyChanges(int every, int window) {
+        return new HistoryOptions(new Sampling.EveryChanges(every, window), false);
+    }
+
     private static HistoryResult sample(GitRepository git, int every) {
         return HistoryFactory.history(MeasureFactory.coherence()).sample(git, git.resolve("HEAD"),
-                Profiles.minimal(), new HistoryOptions(every, 100, false));
+                Profiles.minimal(), everyChanges(every, 100));
     }
 
     /** A repository whose changes each rewrite 20 types of orders to use jdbc in this many of them, jpa in the rest. */
@@ -61,7 +76,7 @@ class HistoryTest {
         final GitRepository git = repo.repository();
 
         final HistoryResult result = HistoryFactory.history(MeasureFactory.coherence()).sample(git,
-                git.resolve("HEAD"), Profiles.database(), new HistoryOptions(1, 100, false));
+                git.resolve("HEAD"), Profiles.database(), everyChanges(1, 100));
 
         assertEquals(List.of(new Migration(3, PACKAGE, "database", "jdbc", MigrationState.STALLED, 4,
                 new Commit(dir.getFileName().toString(), shasOf(repo).get(3)),
@@ -91,7 +106,7 @@ class HistoryTest {
                 .tree(changes, new OrdersTree().types(1, "db", "Type").tree());
 
         final HistoryResult result = HistoryFactory.history(MeasureFactory.coherence())
-                .sample(git, git.resolve("HEAD"), Profiles.minimal(), new HistoryOptions(10, 100, false));
+                .sample(git, git.resolve("HEAD"), Profiles.minimal(), everyChanges(10, 100));
 
         assertEquals(Arrays.stream(expected.split(",")).map(Integer::valueOf).toList(),
                 result.samples().stream().map(Sample::ordinal).toList());
@@ -102,7 +117,7 @@ class HistoryTest {
         final GitRepository git = changes(35).repository();
 
         final HistoryResult result = HistoryFactory.history(MeasureFactory.coherence()).sample(git,
-                git.resolve("HEAD"), Profiles.minimal(), new HistoryOptions(10, 10, false));
+                git.resolve("HEAD"), Profiles.minimal(), everyChanges(10, 10));
 
         assertEquals(List.of(List.of(1, 10, 1, false), List.of(11, 20, 1, false), List.of(21, 30, 1, false),
                         List.of(31, 35, 1, true)),
@@ -146,7 +161,7 @@ class HistoryTest {
         final InMemoryGitRepository git = shop.repository().failing(30, "fatal: bad object");
 
         final HistoryResult result = HistoryFactory.history(MeasureFactory.coherence())
-                .sample(git, git.resolve("HEAD"), shop.profile(), new HistoryOptions(10, 100, false));
+                .sample(git, git.resolve("HEAD"), shop.profile(), everyChanges(10, 100));
 
         assertEquals(List.of(SampleStatus.OK, SampleStatus.OK, SampleStatus.FAILED, SampleStatus.OK),
                 result.samples().stream().map(Sample::status).toList());
@@ -161,7 +176,7 @@ class HistoryTest {
         final InMemoryGitRepository git = shop.repository();
 
         final HistoryResult result = HistoryFactory.history(MeasureFactory.coherence())
-                .sample(git, git.resolve("HEAD"), shop.profile(), new HistoryOptions(10, 100, false));
+                .sample(git, git.resolve("HEAD"), shop.profile(), everyChanges(10, 100));
 
         assertEquals(List.of(true, true, true, false), result.samples().stream().map(Sample::reliable).toList());
         assertEquals(SampleStatus.OK, result.samples().get(3).status());
@@ -200,12 +215,106 @@ class HistoryTest {
     @ParameterizedTest
     @CsvSource({"0", "-5"})
     void an_every_below_1_is_no_option(int every) {
-        assertThrows(IllegalArgumentException.class, () -> new HistoryOptions(every, 100, false));
+        assertThrows(IllegalArgumentException.class, () -> new Sampling.EveryChanges(every, 100));
     }
 
     @ParameterizedTest
     @CsvSource({"0", "-1"})
     void a_window_below_1_is_no_option(int window) {
-        assertThrows(IllegalArgumentException.class, () -> new HistoryOptions(10, window, false));
+        assertThrows(IllegalArgumentException.class, () -> new Sampling.EveryChanges(10, window));
+    }
+
+    @Test
+    void sampling_by_no_period_is_refused() {
+        assertThrows(NullPointerException.class, () -> new Sampling.ByPeriod(null));
+    }
+
+    private static HistoryResult sampledByWeek(Instant... committed) {
+        final InMemoryGitRepository git = new InMemoryGitRepository(committed.length);
+        for (int ordinal = 1; ordinal <= committed.length; ordinal++) {
+            git.committed(ordinal, committed[ordinal - 1])
+                    .tree(ordinal, new OrdersTree().types(1, "db", "Type").tree());
+        }
+        return HistoryFactory.history(MeasureFactory.coherence()).sample(git, git.resolve("HEAD"),
+                Profiles.minimal(), new HistoryOptions(new Sampling.ByPeriod(Period.WEEK), false));
+    }
+
+    @Test
+    void by_week_the_change_spread_has_one_window_per_week() {
+        assertEquals(List.of("2026-W10", "2026-W12"), sampledByWeek(WEEK_10, WEEK_10, WEEK_12).spread().stream()
+                .map(SpreadWindow::period).toList());
+    }
+
+    @Test
+    void sampled_by_changes_the_samples_carry_no_label() {
+        final InMemoryGitRepository git = new InMemoryGitRepository(3)
+                .tree(3, new OrdersTree().types(1, "db", "Type").tree());
+
+        final HistoryResult result = HistoryFactory.history(MeasureFactory.coherence()).sample(git,
+                git.resolve("HEAD"), Profiles.minimal(), everyChanges(1, 100));
+
+        assertTrue(result.samples().stream().allMatch(sample -> sample.period() == null));
+    }
+
+    private static List<String> labelsHeardBy(InMemoryGitRepository git, Sampling sampling) {
+        final List<String> heard = new ArrayList<>();
+        HistoryFactory.history(MeasureFactory.coherence(), (index, total, unit, period) -> {
+            heard.add(period);
+            return Progress.NONE;
+        }).sample(git, git.resolve("HEAD"), Profiles.minimal(), new HistoryOptions(sampling, false));
+        return heard;
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void the_result_names_the_sampling_it_was_run_with(Sampling sampling) {
+        final InMemoryGitRepository git = new InMemoryGitRepository(3)
+                .tree(3, new OrdersTree().types(1, "db", "Type").tree());
+
+        final HistoryResult result = HistoryFactory.history(MeasureFactory.coherence()).sample(git,
+                git.resolve("HEAD"), Profiles.minimal(), new HistoryOptions(sampling, false));
+
+        assertEquals(sampling, result.sampling());
+    }
+
+    static Stream<Sampling> the_result_names_the_sampling_it_was_run_with() {
+        return Stream.of(new Sampling.ByPeriod(Period.MONTH), new Sampling.EveryChanges(2, 50));
+    }
+
+    @Test
+    void the_progress_hears_the_label_of_each_sample() {
+        final InMemoryGitRepository git = new InMemoryGitRepository(3).committed(1, WEEK_10).committed(2, WEEK_12)
+                .committed(3, WEEK_12).tree(3, new OrdersTree().types(1, "db", "Type").tree());
+
+        assertEquals(List.of("2026-W10", "2026-W12"), labelsHeardBy(git, new Sampling.ByPeriod(Period.WEEK)));
+    }
+
+    @Test
+    void the_progress_hears_no_label_when_sampled_by_changes() {
+        final InMemoryGitRepository git = new InMemoryGitRepository(2)
+                .tree(2, new OrdersTree().types(1, "db", "Type").tree());
+
+        assertEquals(Arrays.asList(null, null), labelsHeardBy(git, new Sampling.EveryChanges(1, 100)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    void by_week_the_samples_are_the_last_change_of_each_week_that_has_one(String label, Instant[] committed,
+                                                                         List<String> expected) {
+        assertEquals(expected, sampledByWeek(committed).samples().stream()
+                .map(sample -> sample.ordinal() + " " + sample.period()).toList());
+    }
+
+    static Stream<Arguments> by_week_the_samples_are_the_last_change_of_each_week_that_has_one() {
+        return Stream.of(
+                arguments("the change with the highest ordinal of each week",
+                        new Instant[] {WEEK_10, WEEK_10, WEEK_11, WEEK_11}, List.of("2 2026-W10", "4 2026-W11")),
+                arguments("a week with no change has no sample", new Instant[] {WEEK_10, WEEK_12},
+                        List.of("1 2026-W10", "2 2026-W12")),
+                arguments("HEAD is the sample of its own week and is not sampled twice",
+                        new Instant[] {WEEK_10, WEEK_12, WEEK_12}, List.of("1 2026-W10", "3 2026-W12")),
+                arguments("dates going backwards: the last unit is still sampled once",
+                        new Instant[] {WEEK_10, WEEK_12, WEEK_10}, List.of("2 2026-W12", "3 2026-W10")),
+                arguments("a single change is one sample", new Instant[] {WEEK_10}, List.of("1 2026-W10")));
     }
 }

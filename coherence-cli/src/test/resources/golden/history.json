@@ -37,6 +37,7 @@
       "to_ordinal": 3964
     }
   ],
+  "every": 100,
   "migrations": [
     {
       "component": "com.acme.shop.modules.orders",
@@ -308,5 +309,6 @@
     }
   ],
   "schema_version": 1,
-  "shallow": false
+  "shallow": false,
+  "window": 100
 }

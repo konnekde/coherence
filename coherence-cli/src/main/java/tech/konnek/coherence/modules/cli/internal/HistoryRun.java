@@ -1,5 +1,6 @@
 package tech.konnek.coherence.modules.cli.internal;
 
+import tech.konnek.coherence.modules.change.Period;
 import tech.konnek.coherence.modules.check.Maxima;
 import tech.konnek.coherence.modules.git.*;
 import tech.konnek.coherence.modules.history.*;
@@ -19,6 +20,8 @@ final class HistoryRun {
 
     private final String window;
 
+    private final String period;
+
     private final PrintStream out;
 
     private final PrintStream err;
@@ -27,11 +30,12 @@ final class HistoryRun {
 
     private final Refusals refusals;
 
-    HistoryRun(MeasureOptions options, String every, String window, PrintStream out, PrintStream err,
-               Environment env) {
+    HistoryRun(MeasureOptions options, String every, String window, String period, PrintStream out,
+               PrintStream err, Environment env) {
         this.options = options;
         this.every = every;
         this.window = window;
+        this.period = period;
         this.out = out;
         this.err = err;
         this.env = env;
@@ -43,15 +47,45 @@ final class HistoryRun {
         if (refused.isPresent()) {
             return refused.getAsInt();
         }
-        final OptionalInt wholeEvery = wholeNumber(every);
+        return period == null ? sampleByChanges() : sampleByPeriod();
+    }
+
+    private int sampleByPeriod() {
+        if (unknown(period)) {
+            return refusals.fail(Refusals.USAGE, "option --period must be day, week or month",
+                    "pass --period day, week or month");
+        }
+        if (every != null || window != null) {
+            return refusals.fail(Refusals.USAGE, "option --period cannot be combined with --every or --window",
+                    "pass --period alone, or --every and --window");
+        }
+        return refusals.guard(() -> sample(new Sampling.ByPeriod(Period.named(period))));
+    }
+
+    private int sampleByChanges() {
+        final OptionalInt wholeEvery = wholeNumber(orDefault(every));
         if (wholeEvery.isEmpty()) {
             return notWhole("--every");
         }
-        final OptionalInt wholeWindow = wholeNumber(window);
+        final OptionalInt wholeWindow = wholeNumber(orDefault(window));
         if (wholeWindow.isEmpty()) {
             return notWhole("--window");
         }
-        return refusals.guard(() -> sample(wholeEvery.getAsInt(), wholeWindow.getAsInt()));
+        return refusals.guard(() -> sample(
+                new Sampling.EveryChanges(wholeEvery.getAsInt(), wholeWindow.getAsInt())));
+    }
+
+    private static String orDefault(String option) {
+        return option == null ? String.valueOf(Sampling.EveryChanges.DEFAULT_CHANGES) : option;
+    }
+
+    private static boolean unknown(String period) {
+        try {
+            Period.named(period);
+            return false;
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
     }
 
     private int notWhole(String option) {
@@ -68,15 +102,15 @@ final class HistoryRun {
         }
     }
 
-    private int sample(int step, int changes) {
+    private int sample(Sampling sampling) {
         final Profile profile = ProfileFactory.load(options.profile());
         final HistoryProgressLines progress = new HistoryProgressLines(
                 env.stderrIsTerminal() ? err : new PrintStream(OutputStream.nullOutputStream()), env.clock(),
-                env.cancel(), step);
+                env.cancel(), sampling);
         final GitRepository git = GitFactory.open(options.repo(), env.gitExecutable());
         final Commit head = git.resolve(options.rev());
         final HistoryResult result = HistoryFactory.history(MeasureFactory.coherence(), progress)
-                .sample(git, head, profile, new HistoryOptions(step, changes, options.strict()));
+                .sample(git, head, profile, new HistoryOptions(sampling, options.strict()));
         progress.finish();
         if (result.shallow()) {
             err.print("warning: shallow clone; history sees only the last "

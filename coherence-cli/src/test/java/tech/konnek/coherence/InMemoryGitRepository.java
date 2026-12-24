@@ -2,6 +2,7 @@ package tech.konnek.coherence;
 
 import tech.konnek.coherence.modules.git.*;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.IntStream;
 
@@ -11,11 +12,16 @@ import java.util.stream.IntStream;
  */
 public final class InMemoryGitRepository implements GitRepository {
 
+    /** When a change was committed, unless it was given another date. */
+    public static final Instant COMMITTED = Instant.parse("2026-12-17T00:00:00Z");
+
     private final int changes;
 
     private final Map<Integer, SourceTree> trees = new HashMap<>();
 
     private final Map<Integer, String> failures = new HashMap<>();
+
+    private final Map<Integer, Instant> dates = new HashMap<>();
 
     public InMemoryGitRepository(int changes) {
         this.changes = changes;
@@ -23,6 +29,12 @@ public final class InMemoryGitRepository implements GitRepository {
 
     public InMemoryGitRepository tree(int ordinal, SourceTree tree) {
         trees.put(ordinal, tree);
+        return this;
+    }
+
+    /** This change was committed at {@code at}. */
+    public InMemoryGitRepository committed(int ordinal, Instant at) {
+        dates.put(ordinal, at);
         return this;
     }
 
@@ -59,7 +71,8 @@ public final class InMemoryGitRepository implements GitRepository {
     @Override
     public List<ChangeUnit> changeUnits(Commit head) {
         return IntStream.rangeClosed(1, changes)
-                .mapToObj(ordinal -> new ChangeUnit(ordinal, commit(ordinal), "change " + ordinal, List.of()))
+                .mapToObj(ordinal -> new ChangeUnit(ordinal, commit(ordinal), dates.getOrDefault(ordinal, COMMITTED),
+                        "change " + ordinal, List.of()))
                 .toList();
     }
 }
