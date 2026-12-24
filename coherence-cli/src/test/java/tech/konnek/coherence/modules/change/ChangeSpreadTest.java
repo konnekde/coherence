@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.*;
 
@@ -36,6 +37,25 @@ class ChangeSpreadTest {
     private static List<SpreadWindow> windows(FixtureRepo repo, int window) {
         final GitRepository git = repo.repository();
         return ChangeFactory.spread(git).windows(git.changeUnits(git.resolve("HEAD")), Profiles.minimal(), window);
+    }
+
+    private static List<SpreadWindow> windows(FixtureRepo repo, Period period) {
+        final GitRepository git = repo.repository();
+        return ChangeFactory.spread(git).windows(git.changeUnits(git.resolve("HEAD")), Profiles.minimal(), period);
+    }
+
+    /** One change per instant, each adding one type of component a, which is 2 lines of churn. */
+    private FixtureRepo changesCommittedAt(String... instants) {
+        final FixtureRepo repo = repo();
+        for (int index = 0; index < instants.length; index++) {
+            write(repo, "a", "T" + index).commit("change " + index, Instant.parse(instants[index]));
+        }
+        return repo;
+    }
+
+    private static List<List<Object>> periodWindows(List<SpreadWindow> windows) {
+        return windows.stream().<List<Object>>map(window -> List.of(window.period(), window.fromOrdinal(),
+                window.toOrdinal(), window.churn(), window.partial())).toList();
     }
 
     private static String lines(String prefix, int count) {
@@ -193,5 +213,37 @@ class ChangeSpreadTest {
         final FixtureRepo repo = write(write(repo(), "a", "A"), "b", "B").commit("a and b");
 
         assertEquals(2, windows(repo, 1).get(0).median());
+    }
+
+    private static final String WEEK_10 = "2026-03-02T10:00:00Z";
+
+    private static final String WEEK_12 = "2026-03-17T10:00:00Z";
+
+    @Test
+    void by_week_each_window_holds_exactly_the_changes_of_a_week_that_has_one_and_only_the_last_is_partial() {
+        final FixtureRepo repo = changesCommittedAt(WEEK_10, "2026-03-04T10:00:00Z", WEEK_12);
+
+        assertEquals(List.of(List.of("2026-W10", 1, 2, 4, false), List.of("2026-W12", 3, 3, 2, true)),
+                periodWindows(windows(repo, Period.WEEK)));
+    }
+
+    @Test
+    void by_week_a_single_change_is_one_partial_window() {
+        assertEquals(List.of(List.of("2026-W10", 1, 1, 2, true)),
+                periodWindows(windows(changesCommittedAt(WEEK_10), Period.WEEK)));
+    }
+
+    @Test
+    void by_week_with_dates_going_backwards_the_windows_follow_the_groups() {
+        final FixtureRepo repo = changesCommittedAt(WEEK_10, WEEK_12, "2026-03-05T10:00:00Z");
+
+        assertEquals(List.of(List.of("2026-W12", 2, 2, 2, false), List.of("2026-W10", 1, 3, 4, true)),
+                periodWindows(windows(repo, Period.WEEK)));
+    }
+
+    @Test
+    void windows_of_n_changes_carry_no_label() {
+        assertEquals(Arrays.asList(null, null), windows(changesCommittedAt(WEEK_10, WEEK_12), 1).stream()
+                .map(SpreadWindow::period).toList());
     }
 }

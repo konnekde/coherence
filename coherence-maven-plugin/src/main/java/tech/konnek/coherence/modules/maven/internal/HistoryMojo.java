@@ -16,16 +16,19 @@ public class HistoryMojo extends CoherenceMojo {
     @Parameter(property = PluginSettings.STRICT_PARAMETER, defaultValue = "false")
     private boolean strict;
 
-    @Parameter(property = PluginSettings.EVERY_PARAMETER, defaultValue = PluginSettings.DEFAULT_CHANGES_TEXT)
-    private int every;
+    @Parameter(property = PluginSettings.EVERY_PARAMETER)
+    private Integer every;
 
-    @Parameter(property = PluginSettings.WINDOW_PARAMETER, defaultValue = PluginSettings.DEFAULT_CHANGES_TEXT)
-    private int window;
+    @Parameter(property = PluginSettings.WINDOW_PARAMETER)
+    private Integer window;
+
+    @Parameter(property = PluginSettings.PERIOD_PARAMETER)
+    private String period;
 
     @Override
     public void execute() throws MojoFailureException {
         final PluginSettings settings = new PluginSettings(profilePath(), outputPath(), false, strict, Map.of(), null,
-                every, window, null);
+                every, window, period, null);
         final Profile loaded = PluginRun.profile(session(), settings);
         final HistoryResult result = PluginRun.history(session(), settings, loaded, getLog());
         final Reports reports = PluginRun.reports(loaded);

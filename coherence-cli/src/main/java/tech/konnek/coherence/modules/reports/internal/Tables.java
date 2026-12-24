@@ -21,11 +21,19 @@ final class Tables {
     private Tables() {
     }
 
-    /** The text of a cell and where it stands against its maximum. */
-    record Cell(String text, Standing standing) {
+    /** The text of a cell, where it stands against its maximum, and the key it sorts by (null: its first number). */
+    record Cell(String text, Standing standing, String key) {
+
+        Cell(String text, Standing standing) {
+            this(text, standing, null);
+        }
 
         static Cell of(String text) {
             return new Cell(text, Standing.WITHIN);
+        }
+
+        static Cell sortedBy(String key, String text) {
+            return new Cell(text, Standing.WITHIN, key);
         }
     }
 
@@ -53,8 +61,9 @@ final class Tables {
     }
 
     private static String cell(Cell cell) {
-        return "<td%s%s>%s%s</td>".formatted(sortKey(cell.text()).map(" data-sort=\"%s\""::formatted)
-                .orElse(""), Marks.attribute(cell.standing()), cell.text(), Marks.notice(cell.standing()));
+        return "<td%s%s>%s%s</td>".formatted(Optional.ofNullable(cell.key()).or(() -> sortKey(cell.text()))
+                .map(" data-sort=\"%s\""::formatted).orElse(""), Marks.attribute(cell.standing()), cell.text(),
+                Marks.notice(cell.standing()));
     }
 
     /** The number the text starts with, the empty key for n/a and -, which sort last, and none for other text. */

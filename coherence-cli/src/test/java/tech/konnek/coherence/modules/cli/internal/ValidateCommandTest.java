@@ -216,6 +216,15 @@ class ValidateCommandTest {
             case "not valid JSON" -> Files.writeString(file, "{\"schema_version\": ");
             case "of another schema_version" -> Files.writeString(file, history.put("schema_version", 99).toString());
             case "of another repository" -> Files.writeString(file, history.put("repository", "other").toString());
+            case "of an unknown period" -> Files.writeString(file,
+                    history.put("period", "weekly").without(List.of("every", "window")).toString());
+            case "with an every but no window" -> Files.writeString(file, history.without("window").toString());
+            case "with a window but no every" -> Files.writeString(file, history.without("every").toString());
+            case "with an every of 0" -> Files.writeString(file, history.put("every", 0).toString());
+            case "with an every of 1.5" -> Files.writeString(file, history.put("every", 1.5).toString());
+            case "with an every as text" -> Files.writeString(file, history.put("every", "100").toString());
+            case "naming both a period and an every" -> Files.writeString(file,
+                    history.put("period", "week").toString());
             default -> Files.writeString(file, history.put("profile_hash", "sha256:other").toString());
         }
     }
@@ -227,7 +236,17 @@ class ValidateCommandTest {
             "of another schema_version|%s has schema_version 99, expected 1|"
                     + "run history again with the same tool version",
             "of another repository|%s was made from another repository|run history again on this repository",
-            "of another profile|%s was made with another profile|run history again with this profile"})
+            "of another profile|%s was made with another profile|run history again with this profile",
+            "of an unknown period|%s names an unknown period: weekly|run history again with the same tool version",
+            "with an every but no window|%s has an invalid every or window|"
+                    + "run history again with the same tool version",
+            "with a window but no every|%s has an invalid every or window|"
+                    + "run history again with the same tool version",
+            "with an every of 0|%s has an invalid every or window|run history again with the same tool version",
+            "with an every of 1.5|%s has an invalid every or window|run history again with the same tool version",
+            "with an every as text|%s has an invalid every or window|run history again with the same tool version",
+            "naming both a period and an every|%s names both a period and every/window|"
+                    + "run history again with the same tool version"})
     void validate_refuses_a_history_file_it_cannot_trust_and_writes_nothing(String problem, String cause,
             String next) throws IOException {
         commitFourComponents(30);

@@ -1,5 +1,6 @@
 package tech.konnek.coherence.modules.maven.internal;
 
+import tech.konnek.coherence.modules.change.Period;
 import tech.konnek.coherence.modules.check.*;
 import tech.konnek.coherence.modules.git.*;
 import tech.konnek.coherence.modules.history.*;
@@ -53,23 +54,21 @@ final class PluginRun {
         return measurement;
     }
 
-    /** The history of the main line up to HEAD, sampled every {@code settings.every()} changes. */
+    /** The history of the main line up to HEAD, sampled as {@code settings} say: every N changes or by period. */
     static HistoryResult history(MavenSession session, PluginSettings settings, Profile profile, Log log)
             throws MojoFailureException {
-        wholeNumber(PluginSettings.EVERY_PARAMETER, settings.every());
-        wholeNumber(PluginSettings.WINDOW_PARAMETER, settings.window());
+        final Sampling sampling = sampling(settings);
         final GitRepository git = GitFactory.open(root(session), GIT);
-        final HistoryProgress progress = (index, total, unit) -> {
+        final HistoryProgress progress = (index, total, unit, period) -> {
             if (index == 1) {
-                log.info("%d samples, every %d changes".formatted(total, settings.every()));
+                log.info(new HistoryHeader(total, sampling).toString());
             }
             return Progress.NONE;
         };
         final HistoryResult result;
         try {
             result = HistoryFactory.history(MeasureFactory.coherence(), progress)
-                    .sample(git, git.resolve(HEAD), profile,
-                            new HistoryOptions(settings.every(), settings.window(), settings.strict()));
+                    .sample(git, git.resolve(HEAD), profile, new HistoryOptions(sampling, settings.strict()));
         } catch (RepositoryException e) {
             throw repositoryFailure(root(session), e);
         } catch (HistoryException e) {
@@ -173,8 +172,37 @@ final class PluginRun {
         return new MojoFailureException("cause: %s%nnext: %s".formatted(cause, next));
     }
 
-    private static void wholeNumber(String parameter, int value) throws MojoFailureException {
-        if (value < 1) {
+    private static Sampling sampling(PluginSettings settings) throws MojoFailureException {
+        if (settings.period() == null) {
+            wholeNumber(PluginSettings.EVERY_PARAMETER, settings.every());
+            wholeNumber(PluginSettings.WINDOW_PARAMETER, settings.window());
+            return new Sampling.EveryChanges(orDefault(settings.every()), orDefault(settings.window()));
+        }
+        final Period period = period(settings.period());
+        if (settings.every() != null || settings.window() != null) {
+            throw failure("%s cannot be combined with %s or %s".formatted(PluginSettings.PERIOD_PARAMETER,
+                    PluginSettings.EVERY_PARAMETER, PluginSettings.WINDOW_PARAMETER),
+                    "set %s alone, or %s and %s".formatted(PluginSettings.PERIOD_PARAMETER,
+                            PluginSettings.EVERY_PARAMETER, PluginSettings.WINDOW_PARAMETER));
+        }
+        return new Sampling.ByPeriod(period);
+    }
+
+    private static Period period(String text) throws MojoFailureException {
+        try {
+            return Period.named(text);
+        } catch (IllegalArgumentException e) {
+            throw failure("%s must be day, week or month".formatted(PluginSettings.PERIOD_PARAMETER),
+                    "set %s to day, week or month".formatted(PluginSettings.PERIOD_PARAMETER));
+        }
+    }
+
+    private static int orDefault(Integer value) {
+        return Optional.ofNullable(value).orElse(Sampling.EveryChanges.DEFAULT_CHANGES);
+    }
+
+    private static void wholeNumber(String parameter, Integer value) throws MojoFailureException {
+        if (value != null && value < 1) {
             throw failure("%s must be a whole number of at least 1".formatted(parameter),
                     "set %s to a number such as 100".formatted(parameter));
         }

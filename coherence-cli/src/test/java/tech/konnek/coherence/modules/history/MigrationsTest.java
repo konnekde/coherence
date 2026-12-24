@@ -28,7 +28,8 @@ class MigrationsTest {
     private static HistoryResult sampled(ShopHistory shop) {
         final InMemoryGitRepository git = shop.repository();
         return HistoryFactory.history(MeasureFactory.coherence())
-                .sample(git, git.resolve("HEAD"), shop.profile(), new HistoryOptions(1, 100, false));
+                .sample(git, git.resolve("HEAD"), shop.profile(),
+                        new HistoryOptions(new Sampling.EveryChanges(1, 100), false));
     }
 
     private static Optional<Migration> jdbcInOrders(HistoryResult result, int patience) {

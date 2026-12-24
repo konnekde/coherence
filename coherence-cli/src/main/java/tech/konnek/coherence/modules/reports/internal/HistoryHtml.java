@@ -3,6 +3,7 @@ package tech.konnek.coherence.modules.reports.internal;
 import tech.konnek.coherence.modules.change.SpreadWindow;
 import tech.konnek.coherence.modules.check.ComponentScore;
 import tech.konnek.coherence.modules.history.*;
+import tech.konnek.coherence.modules.reports.internal.Tables.Cell;
 
 import java.util.*;
 import java.util.stream.*;
@@ -11,6 +12,8 @@ import java.util.stream.*;
 public final class HistoryHtml implements HistoryFile {
 
     private static final String NO_DATA = "n/a";
+
+    private static final String CHANGES = "Changes";
 
     private static final String NEWLINE = "\n";
 
@@ -50,12 +53,13 @@ public final class HistoryHtml implements HistoryFile {
         page.addAll(List.of("<h1>Coherence history</h1>",
                 LIST,
                 "<li>repository: " + history.repository() + ITEM_END,
-                "<li>profile hash: " + history.profileHash() + ITEM_END,
-                LIST_END,
+                "<li>profile hash: " + history.profileHash() + ITEM_END));
+        sampledLine(history.sampling()).ifPresent(page::add);
+        page.addAll(List.of(LIST_END,
                 "<h2>Trend</h2>",
                 TABLE));
         page.add(Tables.head(Stream.concat(Stream.of("Score"), history.samples().stream()
-                .map(sample -> "#%d".formatted(sample.ordinal()))).toArray(String[]::new)));
+                .map(HistoryHtml::column)).toArray(String[]::new)));
         page.add(row("Project (worst / mean)", history.samples().stream().map(HistoryHtml::projectScore)));
         components(history).forEach(component -> page.add(row(Tables.name(component), history.samples().stream()
                 .map(sample -> componentScore(sample, component)))));
@@ -64,11 +68,11 @@ public final class HistoryHtml implements HistoryFile {
         headline(history).map(migration -> "<li>" + migrationText(history, migration) + ITEM_END).forEach(page::add);
         page.addAll(List.of(LIST_END,
                 "<h2>Change spread (components a change touched; higher means wider)</h2>", TABLE,
-                Tables.head("Changes", "Median", "p90", "Churn", "Outliers")));
+                Tables.head(spreadHead(history.sampling()), "Median", "p90", "Churn", "Outliers")));
         history.spread().stream().map(HistoryHtml::spreadRow).forEach(page::add);
         page.addAll(List.of(TABLE_END, "<h2>Skipped samples</h2>", LIST));
         history.samples().stream().filter(sample -> skippedBecause(sample) != null)
-                .map(sample -> "<li>change %d: %s</li>".formatted(sample.ordinal(), skippedBecause(sample)))
+                .map(sample -> "<li>%s: %s</li>".formatted(skipped(sample), skippedBecause(sample)))
                 .forEach(page::add);
         page.add(LIST_END);
         page.addAll(Credit.FOOTER);
@@ -77,15 +81,47 @@ public final class HistoryHtml implements HistoryFile {
         return String.join(NEWLINE, page) + NEWLINE;
     }
 
+    private static String spreadHead(Sampling sampling) {
+        return switch (sampling) {
+            case null -> CHANGES;
+            case Sampling.EveryChanges changes -> CHANGES;
+            case Sampling.ByPeriod byPeriod -> "Period";
+        };
+    }
+
+    private static String skipped(Sample sample) {
+        return sample.period() == null ? "change %d".formatted(sample.ordinal())
+                : "%s (change %d)".formatted(sample.period(), sample.ordinal());
+    }
+
+    private static String column(Sample sample) {
+        return sample.period() == null ? "#%d".formatted(sample.ordinal()) : sample.period();
+    }
+
+    private static Optional<String> sampledLine(Sampling sampling) {
+        return switch (sampling) {
+            case null -> Optional.empty();
+            case Sampling.EveryChanges changes -> Optional.of("<li>sampled: every %d changes</li>".formatted(
+                    changes.every()));
+            case Sampling.ByPeriod byPeriod -> Optional.of("<li>sampled: the last change of every %s</li>".formatted(
+                    byPeriod.period().key()));
+        };
+    }
+
     private static String row(String label, Stream<String> cells) {
         return Tables.row(Stream.concat(Stream.of(label), cells).toArray(String[]::new));
     }
 
     private static String spreadRow(SpreadWindow window) {
-        return Tables.row("%d-%d".formatted(window.fromOrdinal(), window.toOrdinal()),
-                Objects.toString(window.median(), NO_DATA), Objects.toString(window.p90(), NO_DATA),
-                String.format(Locale.ROOT, "%,d", window.churn()),
-                "%d%s".formatted(window.outliers(), window.partial() ? " (partial)" : ""));
+        return Tables.row(rowLabel(window), Cell.of(Objects.toString(window.median(), NO_DATA)),
+                Cell.of(Objects.toString(window.p90(), NO_DATA)),
+                Cell.of(String.format(Locale.ROOT, "%,d", window.churn())),
+                Cell.of("%d%s".formatted(window.outliers(), window.partial() ? " (partial)" : "")));
+    }
+
+    private static Cell rowLabel(SpreadWindow window) {
+        return window.period() == null ? Cell.of("%d-%d".formatted(window.fromOrdinal(), window.toOrdinal()))
+                : Cell.sortedBy(String.valueOf(window.toOrdinal()), window.period());
     }
 
     private static String projectScore(Sample sample) {

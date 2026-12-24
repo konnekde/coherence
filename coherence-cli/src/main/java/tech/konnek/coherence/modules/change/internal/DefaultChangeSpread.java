@@ -39,12 +39,30 @@ public final class DefaultChangeSpread implements ChangeSpread {
                 .collect(Collectors.groupingBy(touch -> (touch.ordinal() - 1) / window));
         return IntStream.iterate(1, from -> from <= last, from -> from + window).mapToObj(from -> {
             final int to = Math.min(from + window - 1, last);
-            final List<ChangeTouch> counted = countedByWindow.getOrDefault((from - 1) / window, List.of());
-            final List<Integer> spreads = counted.stream().map(touch -> touch.components().size()).toList();
-            return new SpreadWindow(from, to, percentile(spreads, MEDIAN), percentile(spreads, P90),
-                    counted.stream().mapToInt(ChangeTouch::churn).sum(), to - from + 1 < window,
-                    (int) counted.stream().filter(ChangeTouch::outlier).count());
+            return window(from, to, null, to - from + 1 < window,
+                    countedByWindow.getOrDefault((from - 1) / window, List.of()));
         }).toList();
+    }
+
+    @Override
+    public List<SpreadWindow> windows(List<ChangeUnit> units, Profile profile, Period period) {
+        final Map<Integer, ChangeTouch> countedByOrdinal = touches(units, profile).stream()
+                .filter(ChangeTouch::inScope).collect(Collectors.toMap(ChangeTouch::ordinal, touch -> touch));
+        final List<Map.Entry<String, List<ChangeUnit>>> groups = List.copyOf(period.groups(units).entrySet());
+        return IntStream.range(0, groups.size()).mapToObj(index -> {
+            final List<ChangeUnit> group = groups.get(index).getValue();
+            return window(group.stream().mapToInt(ChangeUnit::ordinal).min().orElseThrow(),
+                    group.stream().mapToInt(ChangeUnit::ordinal).max().orElseThrow(), groups.get(index).getKey(),
+                    index == groups.size() - 1, group.stream().map(unit -> countedByOrdinal.get(unit.ordinal()))
+                            .filter(Objects::nonNull).toList());
+        }).toList();
+    }
+
+    private static SpreadWindow window(int from, int to, String period, boolean partial, List<ChangeTouch> counted) {
+        final List<Integer> spreads = counted.stream().map(touch -> touch.components().size()).toList();
+        return new SpreadWindow(from, to, period, percentile(spreads, MEDIAN), percentile(spreads, P90),
+                counted.stream().mapToInt(ChangeTouch::churn).sum(), partial,
+                (int) counted.stream().filter(ChangeTouch::outlier).count());
     }
 
     private static Integer percentile(List<Integer> spreads, int percent) {

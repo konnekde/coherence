@@ -5,6 +5,7 @@ import tech.konnek.coherence.modules.git.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.time.Instant;
 import java.util.*;
 
 /** A temporary git repository with pinned identity and dates, hooks off and no signing. */
@@ -50,6 +51,14 @@ public final class FixtureRepo {
         return this;
     }
 
+    /** Commits like {@link #commit(String)}, with the committer date {@code committed} and the author date pinned. */
+    public FixtureRepo commit(String message, Instant committed) {
+        git(Map.of("GIT_COMMITTER_DATE", committed.toString()), "add", "--all");
+        git(Map.of("GIT_COMMITTER_DATE", committed.toString()), "-c", "core.hooksPath=/dev/null", "-c",
+                "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "--message", message);
+        return this;
+    }
+
     /** Starts a branch at the current commit and switches to it. */
     public FixtureRepo branch(String name) {
         git("checkout", "--quiet", "-b", name);
@@ -84,10 +93,15 @@ public final class FixtureRepo {
     }
 
     public String git(String... args) {
+        return git(Map.of(), args);
+    }
+
+    private String git(Map<String, String> environment, String... args) {
         final List<String> command = new ArrayList<>(List.of("git", "-C", dir.toString()));
         command.addAll(List.of(args));
         final ProcessBuilder builder = new ProcessBuilder(command);
         pin(builder.environment());
+        builder.environment().putAll(environment);
         try {
             final Process process = builder.start();
             final String stdout = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

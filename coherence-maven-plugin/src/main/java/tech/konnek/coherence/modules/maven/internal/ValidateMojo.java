@@ -23,7 +23,7 @@ public class ValidateMojo extends CoherenceMojo {
     @Override
     public void execute() throws MojoFailureException {
         final PluginSettings settings = new PluginSettings(profilePath(), outputPath(), false, false, Map.of(), null,
-                PluginSettings.DEFAULT_CHANGES, PluginSettings.DEFAULT_CHANGES,
+                null, null, null,
                 Optional.ofNullable(historyFile).map(File::toPath).orElse(null));
         final Profile loaded = PluginRun.profile(session(), settings);
         final Reports reports = PluginRun.reports(loaded);

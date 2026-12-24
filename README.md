@@ -44,7 +44,7 @@ The examples write `coherence` for the `-all.jar` above. They run against a repo
 |---|---|
 | `measure` | Measures one commit and writes the report. |
 | `check` | Measures like `measure`, then exits 7 when the project score is above 1.00. |
-| `history` | Measures every N-th change of the main line and shows how the mix moved. |
+| `history` | Measures every N-th change of the main line, or the last change of every day, week or month, and shows how the mix moved. |
 | `validate` | Reads a `history` result and shows which measures go with costly change in this repository. |
 
 All commands read git objects, so uncommitted, untracked and ignored files never count and the repository is left as
@@ -59,6 +59,7 @@ it was.
 | `--strict` | `measure`, `check`, `history` | Exit 6 and write nothing when more than 2% of the files cannot be read (`history`: when any sample is not reliable). |
 | `--every <n>` | `history` | Measure every n-th change. Default: 100. |
 | `--window <n>` | `history` | The number of changes in one window of the change spread. Default: 100. |
+| `--period <day\|week\|month>` | `history` | Measure the last change of every day, week or month (UTC) instead of every n-th change. Cannot be combined with `--every` or `--window`. |
 | `--history <file>` | `validate` | The `history.json` to read. Default: the one in the `--out` folder. |
 
 ### measure
@@ -93,10 +94,15 @@ coherence check --repo . --profile examples/sample.coherence.json --out ../coher
 that are still moving or stalled half-way, and whether changes touch more components over time. It ends with a line
 such as `40 samples (39 ok, 1 empty), 3 stalled, 2 open`. A shallow clone gives a warning: the history sees only the
 changes it has. `--every` must be a whole number of at least 1, so the second example is refused (exit 2).
+`--period day`, `week` or `month` measures the last change of every UTC day, week (ISO, labelled `2026-W10`) or month
+instead, and the change spread then has one row per period. A period is not combined with `--every` or `--window`,
+so the fourth example is refused (exit 2), as is a value other than `day`, `week` or `month`.
 
 ```sh
 coherence history --repo . --profile examples/sample.coherence.json --out ../coherence-history --every 100   # exit 0
 coherence history --repo . --profile examples/sample.coherence.json --out ../coherence-history --every 0   # exit 2
+coherence history --repo . --profile examples/sample.coherence.json --out ../coherence-history --period week   # exit 0
+coherence history --repo . --profile examples/sample.coherence.json --out ../coherence-history --period week --every 100   # exit 2
 ```
 
 ### validate
@@ -117,7 +123,7 @@ coherence validate --repo . --profile examples/sample.coherence.json --out ../co
 |---|---|
 | 0 | Done. For `check` this includes a score of at most 1.00 and a profile with no maximum. |
 | 1 | An unexpected failure, or a git that prints something the tool cannot read. |
-| 2 | The command line is wrong: a missing option, an unknown command or option, `--out` inside the repository, an `--every` or `--window` that is not a whole number of at least 1. |
+| 2 | The command line is wrong: a missing option, an unknown command or option, `--out` inside the repository, an `--every` or `--window` that is not a whole number of at least 1, a `--period` that is not `day`, `week` or `month`, a `--period` together with `--every` or `--window`. |
 | 3 | The repository cannot be measured: missing folder, no git repository, no commit, revision that is no commit, damaged repository, git not found, no Java sources. |
 | 4 | The profile is missing or wrong. For `validate` also a history file that is missing, damaged, or from another repository or profile. |
 | 5 | The output folder cannot be written. |
@@ -154,6 +160,7 @@ measures the committed `HEAD` of the git repository that holds the root `pom.xml
 | `coherence.maxCrossFamilyReach` | the profile's | `report`, `check` | The same. |
 | `coherence.every` | `100` | `history` | Measure every n-th change. |
 | `coherence.window` | `100` | `history` | Changes in one window of the change spread. |
+| `coherence.period` | none | `history` | `day`, `week` or `month`: measure the last change of each. Not with `coherence.every` or `coherence.window`. |
 | `coherence.historyFile` | `history.json` in the output folder | `validate` | The history to read. |
 
 A maximum set by a property beats the profile's. A failed `check` ends the build with the message shown in

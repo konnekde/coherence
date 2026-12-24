@@ -28,6 +28,8 @@ public final class HistoryJson implements HistoryFile {
 
     private static final String ORDINAL = "ordinal";
 
+    private static final String PERIOD = "period";
+
     private final ObjectWriter writer = JsonReport.sortedWriter();
 
     @Override
@@ -42,6 +44,7 @@ public final class HistoryJson implements HistoryFile {
         json.put("repository", history.repository());
         json.put("profile_hash", history.profileHash());
         json.put("shallow", history.shallow());
+        putSampling(json, history.sampling());
         json.put("samples", history.samples().stream().map(HistoryJson::sample).toList());
         json.put("migrations", history.migrations().stream().map(HistoryJson::migration).toList());
         json.put("births", history.births().stream().map(HistoryJson::birth).toList());
@@ -53,10 +56,25 @@ public final class HistoryJson implements HistoryFile {
         }
     }
 
+    private static void putSampling(Map<String, Object> json, Sampling sampling) {
+        switch (sampling) {
+            case null -> {
+            }
+            case Sampling.EveryChanges changes -> {
+                json.put("every", changes.every());
+                json.put("window", changes.window());
+            }
+            case Sampling.ByPeriod byPeriod -> json.put(PERIOD, byPeriod.period().key());
+        }
+    }
+
     private static Map<String, Object> sample(Sample sample) {
         final Map<String, Object> json = new LinkedHashMap<>();
         json.put(ORDINAL, sample.ordinal());
         json.put(COMMIT, sample.sha());
+        if (sample.period() != null) {
+            json.put(PERIOD, sample.period());
+        }
         json.put("status", sample.status().label());
         json.put("reason", sample.reason());
         json.put("reliable", sample.reliable());
@@ -94,6 +112,9 @@ public final class HistoryJson implements HistoryFile {
         final Map<String, Object> json = new LinkedHashMap<>();
         json.put("from_ordinal", window.fromOrdinal());
         json.put("to_ordinal", window.toOrdinal());
+        if (window.period() != null) {
+            json.put(PERIOD, window.period());
+        }
         json.put("median", window.median());
         json.put("p90", window.p90());
         json.put("churn", window.churn());

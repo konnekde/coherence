@@ -1,13 +1,16 @@
-def git = { File repository, String... arguments ->
+def gitWith = { File repository, Map environment, String... arguments ->
     def command = ['git', '-c', 'user.name=Mira', '-c', 'user.email=mira@example.com',
                    '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null'] + arguments.toList()
     def builder = new ProcessBuilder(command).directory(repository).redirectErrorStream(true)
     builder.environment().put('GIT_CONFIG_GLOBAL', '/dev/null')
+    builder.environment().putAll(environment)
     def process = builder.start()
     def output = process.inputStream.text
     assert process.waitFor() == 0: output
     output
 }
+
+def git = { File repository, String... arguments -> gitWith(repository, [:], arguments) }
 
 def types = { File module, String component, String imported, String... names ->
     def folder = new File(module, "src/main/java/com/acme/shop/modules/${component}/db")
@@ -115,6 +118,17 @@ def history = { File repository, File module, int changes ->
     }
 }
 
+// The history of the period scenarios: one change per date, each adding a type T<n> to orders in the module and
+// committed at that date (an ISO instant), so that a change falls in the day, week and month of its date.
+def datedHistory = { File repository, File module, List<String> isoDates ->
+    git(repository, 'init', '-q', '-b', 'main')
+    isoDates.eachWithIndex { date, index ->
+        types(module, 'orders', 'java.sql.Connection', "T${index + 1}".toString())
+        git(repository, 'add', '--all')
+        gitWith(repository, [GIT_COMMITTER_DATE: date], 'commit', '-q', '-m', "change ${index + 1}")
+    }
+}
+
 // Cuts the repository down to its last changes, as a clone from a file:// URL with --depth does (D6).
 def shallow = { File repository, int depth ->
     def source = new File(repository, 'target/source.git')
@@ -170,4 +184,4 @@ PATH="\${PATH#*:}" exec git "\$@"
 return [git: git, types: types, failingGit: failingGit, commandHistory: commandHistory,
         writeHistory: writeHistory, tamperedHistory: tamperedHistory, unreadable: unreadable, profile: profile, profileWithMaxima: profileWithMaxima,
         shop: shop, scoredShop: scoredShop, fanOutShop: fanOutShop, fanInShop: fanInShop, crossFamilyShop: crossFamilyShop, commit: commit,
-        history: history, shallow: shallow]
+        history: history, datedHistory: datedHistory, shallow: shallow]
